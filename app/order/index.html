@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amylicious Daily Menu</title>
+<meta name="description" content="Home-cooked food from Amylicious. Pick today's menu and send your order on WhatsApp.">
+<meta name="theme-color" content="#FFC4DF">
+<link rel="icon" type="image/svg+xml" href="../icon.svg">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="order.css?v=2">
+</head>
+<body>
+<div class="stripes top" aria-hidden="true"></div>
+<header class="hero">
+  <svg class="bow" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 33C22 20 7 19 9 29c2 10 16 8 23 4z"/><path d="M32 33C42 20 57 19 55 29c-2 10-16 8-23 4z"/><path d="M32 33c-4 9-8 17-10 25"/><path d="M32 33c4 9 8 17 10 25"/></svg>
+  <h1 class="script">Amylicious</h1>
+  <p class="tag">Daily Menu</p>
+</header>
+
+<div class="shell">
+  <section class="menu-col" aria-label="Menu">
+    <nav class="days" id="days" aria-label="Choose a day"></nav>
+    <p class="cutoff" id="cutoff" role="status"></p>
+    <p class="note" id="loading">Loading the menu…</p>
+    <p class="note" id="problem" hidden></p>
+
+    <section id="specialsWrap" hidden>
+      <h2 id="specialsTitle">Today's Specials</h2>
+      <p class="note" id="notPosted" hidden>Not posted yet. Check back soon, or message us on WhatsApp.</p>
+      <ul class="items" id="specialList"></ul>
+    </section>
+    <section id="everydayWrap" hidden>
+      <h2>Every Day</h2>
+      <ul class="items" id="everydayList"></ul>
+    </section>
+  </section>
+
+  <aside class="order-col" id="orderBox" aria-label="Your order">
+    <div id="orderForm">
+      <h2>Your order</h2>
+      <p class="fine" id="orderDay"></p>
+      <ul class="lines" id="lines"></ul>
+      <p class="empty-lines" id="emptyLines">Your order is empty. Add items from the menu.</p>
+      <div class="total"><span>Total</span><b id="total">₹0</b></div>
+      <form id="form" novalidate>
+        <label>Your name <input id="fName" name="name" autocomplete="name" maxlength="60" required></label>
+        <label>Phone number <input id="fPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 digit mobile number" required></label>
+        <label>Note (optional) <textarea id="fNote" name="note" maxlength="200" placeholder="Anything we should know?"></textarea></label>
+        <p class="err" id="formErr" role="alert"></p>
+        <button class="send" id="sendBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.300 7.600L3.500 21l1.400-5A8.500 8.500 0 1 1 21 12z"/><path d="M8.500 12h.01M12 12h.01M15.500 12h.01"/></svg><span>Order on WhatsApp</span></button>
+        <p class="hint">This opens WhatsApp with your order typed out. Press Send there to place it.</p>
+      </form>
+    </div>
+    <div class="done" id="done" hidden>
+      <h2>Almost done</h2>
+      <p class="big">Your order is ready to send in WhatsApp</p>
+      <p>Press Send in WhatsApp to place it. If WhatsApp did not open, use the button below.</p>
+      <a class="btn solid" id="waAgain" href="#">Open WhatsApp</a>
+      <button class="btn" id="newOrder" type="button">Start a new order</button>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <p>Questions? Call or WhatsApp <a id="phone1" href="#"></a> or <a id="phone2" href="#"></a></p>
+</footer>
+<div class="stripes bottom" aria-hidden="true"></div>
+
+<div class="cartbar" id="cartBar" hidden><span><b id="barCount">0 items</b> · <b id="barTotal">₹0</b></span><button type="button" id="barBtn">View order</button></div>
+
+<script src="../firebase-config.js"></script>
+<script src="../vendor/firebase.js"></script>
+<script src="../store.js"></script>
+<script src="order-core.js"></script>
+<script src="order.js"></script>
+</body>
+</html>

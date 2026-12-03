@@ -1,0 +1,92 @@
+@font-face{font-family:'Montserrat';font-weight:400;src:url(../fonts/montserrat-400.ttf) format('truetype');font-display:swap}
+@font-face{font-family:'Montserrat';font-weight:600;src:url(../fonts/montserrat-600.ttf) format('truetype');font-display:swap}
+@font-face{font-family:'Montserrat';font-weight:700;src:url(../fonts/montserrat-700.ttf) format('truetype');font-display:swap}
+@font-face{font-family:'Pinyon Script';font-weight:400;src:url(../fonts/pinyon-script.ttf) format('truetype');font-display:swap}
+:root{--pink:#FFC4DF;--stripe:#C27B8A;--cream:#FFFCF5;--ink:#1A1A1A;--muted:#5C3A47;--bow:#FF6FC0;--line:#E9B7C9;--err:#9B1C1C}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--pink);color:var(--ink);font:400 16px/1.45 Montserrat,system-ui,sans-serif;min-height:100vh;padding-bottom:84px}
+[hidden]{display:none!important}
+a{color:var(--ink)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.stripes{height:44px;background:repeating-linear-gradient(90deg,var(--stripe) 0 36px,var(--pink) 36px 72px)}
+.stripes.bottom{margin-top:28px}
+
+/* header */
+.hero{position:relative;margin:-22px 16px 0;background:var(--cream);border-radius:34px 26px 38px 28px/28px 38px 26px 34px;padding:18px 22px 16px;text-align:center;box-shadow:0 2px 0 rgba(0,0,0,.06)}
+.hero .bow{position:absolute;left:-8px;top:-18px;width:54px;height:54px;color:var(--bow);transform:rotate(-18deg)}
+.script{margin:0;font-family:'Pinyon Script',cursive;font-weight:400;font-size:52px;line-height:1.05}
+.tag{margin:2px 0 0;font-size:12px;font-weight:700;letter-spacing:.38em;text-transform:uppercase;color:var(--muted)}
+
+.shell{max-width:1040px;margin:18px auto 0;padding:0 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.menu-col,.order-col{min-width:0}
+h2{margin:22px 0 10px;font-size:13px;font-weight:700;letter-spacing:.22em;text-transform:uppercase}
+
+/* day tabs */
+.days{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px;scrollbar-width:thin}
+.day{flex:none;min-height:56px;min-width:76px;padding:6px 12px;border-radius:16px;border:2px solid var(--stripe);background:var(--cream);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.day small{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.day b{font-size:15px}
+.day[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--cream)}
+.day[aria-pressed=true] small{color:#F3D9E4}
+
+.cutoff{margin:6px 0 0;padding:10px 14px;border-radius:14px;background:var(--cream);color:var(--muted);font-weight:600;font-size:14px}
+.cutoff.closed{background:var(--muted);color:var(--cream)}
+.note{margin:10px 0 0;padding:10px 14px;border-radius:14px;background:var(--cream);color:var(--muted);font-size:14px}
+.fine{color:var(--muted);font-size:14px}
+
+/* items */
+.items{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.item{display:flex;align-items:center;gap:12px;background:var(--cream);border-radius:18px;padding:10px 12px;min-height:76px}
+.tile{flex:none;width:56px;height:56px;border-radius:14px;background:repeating-linear-gradient(90deg,var(--stripe) 0 7px,var(--pink) 7px 14px);display:flex;align-items:center;justify-content:center}
+.tile svg{width:34px;height:34px;color:var(--cream);filter:drop-shadow(0 0 2px var(--stripe))}
+.info{flex:1;min-width:0}
+.info .nm{display:block;font-weight:600;font-size:16px;line-height:1.25}
+.info .pr{display:block;color:var(--muted);font-weight:700;font-size:15px}
+.ctl{flex:none;display:flex;align-items:center;gap:8px}
+.add{min-height:44px;min-width:76px;padding:8px 16px;border-radius:999px;border:0;background:var(--ink);color:var(--cream);font-weight:700}
+.add:disabled{background:#8c7580;color:var(--cream);cursor:not-allowed}
+.step{width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:var(--cream);display:flex;align-items:center;justify-content:center;padding:0}
+.step svg{width:20px;height:20px}
+.qty{min-width:24px;text-align:center;font-weight:700;font-size:17px}
+.sold{color:var(--muted);font-weight:700;font-size:14px;padding:0 6px}
+
+/* order box */
+.order-col{background:var(--cream);border-radius:22px;padding:16px 16px 18px;align-self:start}
+.order-col h2{margin-top:2px}
+.lines{list-style:none;margin:0 0 8px;padding:0}
+.lines li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.lines .lq{font-weight:700}
+.empty-lines{color:var(--muted);font-size:14px;margin:0 0 10px}
+.total{display:flex;justify-content:space-between;font-weight:700;font-size:18px;margin:10px 0 14px}
+label{display:block;margin:0 0 12px;font-weight:600;font-size:14px;color:var(--muted)}
+input,textarea{display:block;width:100%;margin-top:4px;padding:12px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:400 16px/1.3 Montserrat,system-ui,sans-serif}
+textarea{min-height:70px;resize:vertical}
+input:focus,textarea:focus{outline:none;border-color:var(--ink)}
+.err{min-height:1.4em;margin:0 0 10px;color:var(--err);font-weight:600;font-size:14px}
+.send{width:100%;min-height:52px;border:0;border-radius:999px;background:var(--ink);color:var(--cream);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:10px}
+.send svg{width:22px;height:22px}
+.send:disabled{background:#8c7580;cursor:progress}
+.hint{margin:10px 0 0;text-align:center;color:var(--muted);font-size:13px}
+.done{text-align:center;padding:10px 4px}
+.done h2{margin:6px 0 8px;font-size:15px;letter-spacing:.12em}
+.done .big{font-size:18px;font-weight:700;margin:0 0 8px}
+.done p{color:var(--muted);margin:0 0 14px}
+.done .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border-radius:999px;border:2px solid var(--ink);background:var(--cream);font-weight:700;text-decoration:none;margin:4px}
+.done .btn.solid{background:var(--ink);color:var(--cream)}
+
+/* phone bar */
+.cartbar{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--cream);box-shadow:0 -4px 14px rgba(92,58,71,.25);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cartbar b{font-size:17px}
+.cartbar button{min-height:44px;padding:8px 20px;border-radius:999px;border:0;background:var(--ink);color:var(--cream);font-weight:700}
+footer{max-width:1040px;margin:22px auto 0;padding:0 16px;text-align:center;color:var(--muted);font-size:14px}
+footer a{font-weight:700}
+
+@media(min-width:900px){
+  body{padding-bottom:0}
+  .script{font-size:64px}
+  .shell{grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+  .order-col{position:sticky;top:16px}
+  .cartbar{display:none}
+}
