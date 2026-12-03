@@ -32,17 +32,11 @@
     if (opts.login) { $('#loginErr').textContent = pendingMsg; pendingMsg = ''; }
   }
   function wireLogin() {
-    const google = $('#googleBtn');
-    google.hidden = !Auth.googleAvailable(window.location); $('#orLine').hidden = google.hidden;
-    const busy = b => { $('#loginSubmit').disabled = b; google.disabled = b; };
+    const busy = b => { $('#loginSubmit').disabled = b; };
     const fail = e => { $('#loginErr').textContent = Auth.errorMessage(e && e.code); };
     $('#loginForm').addEventListener('submit', e => {
       e.preventDefault(); $('#loginErr').textContent = ''; busy(true);
       FB.signInWithEmailAndPassword(auth, $('#loginEmail').value.trim(), $('#loginPass').value).catch(fail).finally(() => busy(false));
-    });
-    google.addEventListener('click', () => {
-      $('#loginErr').textContent = ''; busy(true);
-      FB.signInWithPopup(auth, new FB.GoogleAuthProvider()).catch(e => { if (!e || e.code !== 'auth/popup-closed-by-user') fail(e); }).finally(() => busy(false));
     });
     $('#retry').addEventListener('click', enter);
     $('#signOut').addEventListener('click', () => FB.signOut(auth));

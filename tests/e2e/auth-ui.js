@@ -16,7 +16,6 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
     initializeApp: () => ({}), getAuth: () => ({}),
     onAuthStateChanged: (a, f) => { cb = f; setTimeout(() => f(user), 0); return () => {}; },
     signInWithEmailAndPassword: async (a, e, p) => { if (p !== 'good') { const x = new Error('bad'); x.code = 'auth/invalid-credential'; throw x; } user = { email: e }; cb(user); },
-    GoogleAuthProvider: function () {}, signInWithPopup: async () => { user = { email: 'g@example.com' }; cb(user); },
     signOut: async () => { user = null; cb(null); },
     initializeFirestore: () => client.db, getFirestore: () => client.db,
     persistentLocalCache: () => ({}), persistentMultipleTabManager: () => ({}),
@@ -47,7 +46,8 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
   t = await open({ 'firebase-config.js': "window.FIREBASE_CONFIG = {apiKey:'k', projectId:'p'};", 'vendor/firebase.js': STUB });
   const p = t.p;
   await p.waitForSelector('#loginForm', { state: 'visible' });
-  assert.equal(await p.locator('#googleBtn').isVisible(), true);   // http page: Google offered
+  assert.equal(await p.locator('#googleBtn').count(), 0);           // no Google sign-in, only email and password
+  assert.equal(await p.locator('.or').count(), 0);
   await p.fill('#loginEmail', 'shop@example.com'); await p.fill('#loginPass', 'nope'); await p.click('#loginSubmit');
   await p.waitForFunction(() => document.querySelector('#loginErr').textContent.length > 0);
   assert.equal(await p.textContent('#loginErr'), 'Wrong email or password.');

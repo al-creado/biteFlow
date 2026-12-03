@@ -4,16 +4,10 @@ The app syncs orders, products and prices through your Firebase project `bite-fl
 Everything below is done once in https://console.firebase.google.com (project `bite-flow`).
 
 ## 1. Sign-in methods
-Build > Authentication > Sign-in method: switch on **Email/Password** (first toggle only) and **Google**.
+Build > Authentication > Sign-in method: switch on **Email/Password** (first toggle only). Google sign-in is not used.
 
 ## 2. Your account
-- Authentication > Users > **Add user**: your email and a password. Use the same address you use for Google;
-  Firebase treats both as one person. The Windows and Mac apps sign in with this email and password
-  (Google sign-in is blocked inside desktop apps).
-  Note: if you later sign in with Google on the website using the same address, Firebase may remove the
-  password from that account (the password was never verified). If the desktop app then says "Wrong email or
-  password", use **Forgot password?** on its sign-in screen to set it again, or verify the address first.
-  I could not test this behaviour here: please try both sign-ins once after setup.
+- Authentication > Users > **Add user**: your email and a password. This is the login for the website, the owner page and the Windows and Mac apps.
 - Authentication > Settings > User actions: untick **Enable create (sign-up)** and save.
 - Authentication > Settings > Authorized domains: **Add domain** `al-creado.github.io`.
 

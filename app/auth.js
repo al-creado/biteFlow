@@ -13,8 +13,6 @@
     'auth/too-many-requests': 'Too many attempts. Try again in a few minutes.'
   };
   const errorMessage = code => MESSAGES[code] || 'Could not sign in. Please try again.';
-  // Google blocks sign-in inside the desktop app (file:// pages), so only offer it on http(s).
-  const googleAvailable = loc => !!loc && (loc.protocol === 'http:' || loc.protocol === 'https:');
 
   const PILL = {
     local: ['local', 'Local only'], synced: ['ok', 'Synced'], syncing: ['busy', 'Syncing'], offline: ['warn', 'Offline'], error: ['warn', 'Sync problem']
@@ -102,21 +100,13 @@
     try { db = FB.initializeFirestore(app, { localCache: FB.persistentLocalCache({ tabManager: FB.persistentMultipleTabManager() }) }); }
     catch (e) { db = FB.getFirestore(app); }     // browsers without IndexedDB: memory cache only
 
-    const googleBtn = $('#googleBtn');
-    googleBtn.hidden = !googleAvailable(window.location);
-    $('.or').hidden = googleBtn.hidden;
     const submit = $('#loginSubmit');
     const fail = e => { $('#loginErr').textContent = errorMessage(e && e.code); };
-    const busy = b => { submit.disabled = b; googleBtn.disabled = b; };
+    const busy = b => { submit.disabled = b; };
     $('#loginForm').onsubmit = e => {
       e.preventDefault(); $('#loginErr').textContent = ''; $('#loginInfo').textContent = ''; busy(true);
       FB.signInWithEmailAndPassword(auth, $('#loginEmail').value.trim(), $('#loginPass').value)
         .catch(fail).finally(() => busy(false));
-    };
-    googleBtn.onclick = () => {
-      $('#loginErr').textContent = ''; busy(true);
-      FB.signInWithPopup(auth, new FB.GoogleAuthProvider())
-        .catch(e => { if (!e || e.code !== 'auth/popup-closed-by-user') fail(e); }).finally(() => busy(false));
     };
     $('#forgotBtn').onclick = () => {
       const email = $('#loginEmail').value.trim(), info = $('#loginInfo'), err = $('#loginErr');
@@ -158,5 +148,5 @@
     });
   }
 
-  return { errorMessage, googleAvailable, start, setSyncStatus };
+  return { errorMessage, start, setSyncStatus };
 });

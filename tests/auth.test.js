@@ -12,10 +12,3 @@ test('auth error messages map firebase codes to plain text', () => {
   assert.equal(Auth.errorMessage('something/else'), 'Could not sign in. Please try again.');
   assert.equal(Auth.errorMessage(undefined), 'Could not sign in. Please try again.');
 });
-
-test('google sign-in is offered on http(s) pages only, not in the desktop app (file://)', () => {
-  assert.equal(Auth.googleAvailable({ protocol: 'https:' }), true);
-  assert.equal(Auth.googleAvailable({ protocol: 'http:' }), true);
-  assert.equal(Auth.googleAvailable({ protocol: 'file:' }), false);
-  assert.equal(Auth.googleAvailable(undefined), false);
-});

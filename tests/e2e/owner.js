@@ -15,7 +15,6 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
     initializeApp: () => ({}), getAuth: () => ({}), getFirestore: () => client.db,
     onAuthStateChanged: (a, f) => { cb = f; setTimeout(() => f(user), 0); return () => {}; },
     signInWithEmailAndPassword: async (a, e, p) => { if (p !== 'good') { const x = new Error('bad'); x.code = 'auth/invalid-credential'; throw x; } user = { email: e }; cb(user); },
-    GoogleAuthProvider: function () {}, signInWithPopup: async () => { user = { email: 'g@example.com' }; cb(user); },
     signOut: async () => { window.__signOuts++; user = null; cb(null); },
     getDocs: async q => { if (window.__netDown) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return client.fb.getDocs(q); }
   });
@@ -178,7 +177,8 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   await p.fill('#loginEmail', 'shop@example.com'); await p.fill('#loginPass', 'nope'); await p.click('#loginSubmit');
   await p.waitForFunction(() => document.querySelector('#loginErr').textContent.length > 0);
   assert.equal(await text(p, '#loginErr'), 'Wrong email or password.');
-  assert.equal(await p.locator('#googleBtn').isVisible(), true);
+  assert.equal(await p.locator('#googleBtn').count(), 0);                               // email and password only
+  assert.equal(await p.locator('#orLine').count(), 0);
   await srv.close();
 
   // 11. phone: no sideways scrolling, tap targets are big enough
