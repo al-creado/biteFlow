@@ -402,7 +402,69 @@ $('#clearBtn').onclick = async () => {
   if (!(await ask('Remove all delivered orders from ' + Store.weekLabel(state.week) + '?', { title: 'Clear delivered', yes: 'Remove' }))) return;
   store.clearDelivered();
 };
+// drag a card to another column (mouse right away; touch after a short press so scrolling still works)
+let drag = null, justDragged = false;
+const colAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.col[data-status]'); };
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  if (drag.ghost) drag.ghost.remove();
+  document.querySelectorAll('.col.drop').forEach(c => c.classList.remove('drop'));
+  document.querySelectorAll('.card.dragging').forEach(c => c.classList.remove('dragging'));
+  document.body.classList.remove('dragging-card'); drag = null;
+}
+function startDrag() {
+  const c = drag.card; const r = c.getBoundingClientRect();
+  drag.on = true; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
+  const g = c.cloneNode(true); g.classList.add('drag-ghost'); g.style.width = r.width + 'px';
+  document.body.appendChild(g); drag.ghost = g;
+  c.classList.add('dragging'); document.body.classList.add('dragging-card');
+  const tick = () => {                                           // near the top or bottom edge the page scrolls, so a far column can be reached
+    if (!drag || !drag.on) return;
+    if (drag.cy < 80) window.scrollBy(0, -14); else if (drag.cy > innerHeight - 80) window.scrollBy(0, 14);
+    const col = colAt(drag.cx, drag.cy);
+    document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
+    if (col) col.classList.add('drop');
+    requestAnimationFrame(tick);
+  };
+  drag.cx = drag.x; drag.cy = drag.y; requestAnimationFrame(tick);
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* not everywhere */ }
+}
+document.addEventListener('pointerdown', e => {
+  if ((e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button,a,input')) return;
+  const c = e.target.closest('main .card'); if (!c) return;
+  endDrag();
+  drag = { card: c, id: c.dataset.id, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse', timer: null };
+  if (drag.touch) drag.timer = setTimeout(() => { if (drag && !drag.on) startDrag(); }, 350);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.on) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    if (drag.touch) { endDrag(); return; }                        // moved before the hold: it is a scroll
+    startDrag();
+  }
+  drag.cx = e.clientX; drag.cy = e.clientY;
+  drag.ghost.style.left = e.clientX - drag.dx + 'px'; drag.ghost.style.top = e.clientY - drag.dy + 'px';
+  const col = colAt(e.clientX, e.clientY);
+  document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
+  if (col) col.classList.add('drop');
+});
+document.addEventListener('pointerup', e => {
+  if (!drag) return;
+  if (drag.on) {
+    const col = colAt(e.clientX, e.clientY), o = state.orders.find(x => x.id === drag.id);
+    if (col && o && col.dataset.status !== o.status) store.setStatus(o.id, col.dataset.status);
+    justDragged = true; setTimeout(() => { justDragged = false; }, 0);
+  }
+  endDrag();
+});
+document.addEventListener('pointercancel', endDrag);
+document.addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (drag && drag.touch) e.preventDefault(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) endDrag(); });
 document.addEventListener('click', e => {
+  if (justDragged) { e.stopPropagation(); return; }
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const o = state.orders.find(x => x.id === b.closest('.card').dataset.id);
   if (!o) return;

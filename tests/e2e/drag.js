@@ -1,0 +1,68 @@
+// Dragging an order card between New / Ready / Delivered (mouse and touch). Run: NODE_PATH=$(npm root -g) node tests/e2e/drag.js
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { serve } = require('../helpers/serve.js');
+(async () => {
+  const srv = await serve({ 'firebase-config.js': 'window.FIREBASE_CONFIG = null;' });
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(srv.url);
+  const count = s => p.locator(`.col[data-status=${s}] .card`).count();
+  for (const n of ['Asha', 'Ben']) {
+    await p.click('#newBtn'); await p.fill('#fName', n);
+    await p.click('#lines .line .dd-btn'); await p.click('.dd-list:not([hidden]) li:nth-child(1)');
+    await p.click('#dlg button[type=submit]');
+  }
+  assert.equal(await count('new'), 2);
+  const drag = async (card, col, steps = 8) => {
+    const a = await card.boundingBox(), t = await p.locator(`.col[data-status=${col}]`).boundingBox();
+    await p.mouse.move(a.x + a.width / 2, a.y + 20); await p.mouse.down();
+    await p.mouse.move(t.x + t.width / 2, t.y + 150, { steps }); 
+    return t;
+  };
+  // 1. drag New -> Ready, the column lights up while hovering, and the ghost follows
+  await drag(p.locator('.col[data-status=new] .card', { hasText: 'Asha' }), 'ready');
+  assert.equal(await p.locator('.col[data-status=ready].drop').count(), 1);
+  assert.equal(await p.locator('.drag-ghost').count(), 1);
+  await p.mouse.up();
+  assert.equal(await count('ready'), 1); assert.equal(await count('new'), 1);
+  assert.equal(await p.locator('.drag-ghost').count(), 0);
+  assert.equal(await p.locator('.col.drop').count(), 0);
+  // 2. Ready -> Delivered, and straight back to New
+  await drag(p.locator('.col[data-status=ready] .card'), 'delivered'); await p.mouse.up();
+  assert.equal(await count('delivered'), 1);
+  await drag(p.locator('.col[data-status=delivered] .card'), 'new'); await p.mouse.up();
+  assert.equal(await count('new'), 2);
+  // 3. dropping outside any column, or in the same one, changes nothing; a plain click does not drag
+  const c = p.locator('.col[data-status=new] .card').first(); const a = await c.boundingBox();
+  await p.mouse.move(a.x + 40, a.y + 20); await p.mouse.down(); await p.mouse.move(5, 5, { steps: 6 }); await p.mouse.up();
+  assert.equal(await count('new'), 2);
+  await p.mouse.click(a.x + 40, a.y + 20); assert.equal(await count('new'), 2);
+  // 4. the buttons on a card still work (and do not start a drag)
+  await p.locator('.col[data-status=new] .card [data-act=next]').first().click();
+  assert.equal(await count('ready'), 1);
+  // 5. it survives a reload (saved like any status change)
+  await p.reload(); assert.equal(await count('ready'), 1);
+  // 6. touch: a quick swipe still scrolls (no drag); a press-and-hold then move drags
+  const tctx = await b.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true });
+  const t = await tctx.newPage(); t.on('pageerror', e => errs.push(e.message));
+  await t.addInitScript(() => localStorage.setItem('x', '1'));
+  await t.goto(srv.url);
+  await t.click('#newBtn'); await t.fill('#fName', 'Cy'); await t.click('#lines .line .dd-btn'); await t.click('.dd-list:not([hidden]) li:nth-child(1)'); await t.click('#dlg button[type=submit]');
+  const cd = await t.locator('.col[data-status=new] .card').boundingBox();
+  const cdp = await tctx.newCDPSession(t);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', cd.x + 30, cd.y + 20); await touch('touchMove', cd.x + 30, cd.y + 60); await touch('touchEnd');   // swipe: no hold
+  assert.equal(await t.locator('.col[data-status=new] .card').count(), 1);
+  await t.evaluate(() => window.scrollTo(0, 0)); await t.waitForTimeout(100);
+  const cd2 = await t.locator('.col[data-status=new] .card').boundingBox();
+  await touch('touchStart', cd2.x + 30, cd2.y + 20); await t.waitForTimeout(450);
+  await touch('touchMove', 200, 700); await touch('touchMove', 200, 760);                    // hold near the bottom: the page scrolls
+  await t.waitForFunction(() => document.querySelector('.col[data-status=ready]').getBoundingClientRect().top < 450);
+  const tgt = await t.locator('.col[data-status=ready]').boundingBox();
+  const y = Math.max(120, tgt.y + 60); await touch('touchMove', 200, y); await touch('touchMove', 200, y + 5); await touch('touchEnd');
+  await t.waitForFunction(() => document.querySelectorAll('.col[data-status=ready] .card').length === 1);
+  assert.deepEqual(errs, []);
+  await b.close(); await srv.close(); console.log('drag OK');
+})().catch(e => { console.error(e); process.exit(1); });
