@@ -10,6 +10,8 @@ const fake = fs.readFileSync(path.resolve(__dirname, '../helpers/fake-fb.js'), '
 const STUB = `(function(){ const module={exports:{}}; ${fake}
   const server = module.exports.createFakeServer(); const client = server.createClient();
   window.__server = server; window.__client = client; let cb = null, user = null;
+  (window.__seed || []).forEach(([k, v]) => server.data.set(k, v));
+  if (window.__hangTx) client.hangTransactions(true);
   window.FB = Object.assign({}, client.fb, {
     initializeApp: () => ({}), getAuth: () => ({}),
     onAuthStateChanged: (a, f) => { cb = f; setTimeout(() => f(user), 0); return () => {}; },
@@ -125,6 +127,35 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
   await r.waitForFunction(() => document.querySelector('#syncPill .pill-t').textContent === 'Sync problem');
   assert.equal(await r.locator('#login').isVisible(), false);                   // stays signed in, board still usable
   t.srv.close();
+
+  // 8. orders from the website: shown as "New" with a Website chip until numbered, then #n; the owner can still edit them
+  const WEEKKEY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + (7 - d.getDay()) % 7); const p2 = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); })();
+  const webOrder = { status: 'new', provisional: true, num: 0, source: 'website', created: Date.now(), forDate: WEEKKEY, week: WEEKKEY, name: 'Priya', phone: '9876543210', notes: 'Website order for Thu 3 Dec · 98765 43210', items: [{ name: 'Chicken Mayo Sandwich', qty: 2, price: 60 }] };
+  const web = async hang => {
+    const srv2 = await serve({ 'firebase-config.js': "window.FIREBASE_CONFIG = {apiKey:'k', projectId:'p'};", 'vendor/firebase.js': STUB });
+    const ctx2 = await b.newContext({ viewport: { width: 1100, height: 800 } });
+    const w = await ctx2.newPage(); w.on('pageerror', e => errs.push(e.message));
+    await w.addInitScript(([seed, h]) => { window.__seed = seed; window.__hangTx = h; }, [[['orders/web-1', webOrder]], hang]);
+    await w.goto(srv2.url); await w.waitForSelector('#loginForm', { state: 'visible' });
+    await w.fill('#loginEmail', 'shop@example.com'); await w.fill('#loginPass', 'good'); await w.click('#loginSubmit');
+    await w.waitForSelector('.col[data-status=new] .card');
+    return { w, srv2 };
+  };
+  let h = await web(true);
+  assert.equal(await h.w.textContent('.card .num'), 'New');
+  assert.equal(await h.w.textContent('.card .webchip'), 'Website');
+  assert.match(await h.w.locator('.card').innerText(), /Priya/);
+  assert.match(await h.w.locator('.card').innerText(), /98765 43210/);                  // the notes on the card carry the phone number
+  h.srv2.close();
+  h = await web(false);
+  await h.w.waitForFunction(() => document.querySelector('.card .num').textContent === '#1');
+  assert.equal(await h.w.textContent('.card .webchip'), 'Website');                    // the chip stays after numbering
+  await h.w.click('.card [data-act=edit]');
+  assert.match(await h.w.inputValue('#fNotes'), /98765 43210/);                          // phone and day are in the notes field
+  await h.w.click('#cancelBtn');
+  await h.w.click('.card [data-act=next]');
+  await h.w.waitForSelector('.col[data-status=ready] .card');                            // it moves through the board like any order
+  h.srv2.close();
 
   assert.deepEqual(errs, []);
   await b.close();

@@ -83,6 +83,23 @@ function createFakeServer() {
             queueMicrotask(() => subs.has(s) && client._emit());
             return () => subs.delete(s);
           },
+          getDoc: async ref => {
+            if (client.deny && client.deny(ref.path, 'get')) { const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; throw e; }
+            const v = view().get(ref.path);
+            return { id: ref.path.split('/').pop(), exists: () => v !== undefined, data: () => clone(v) };
+          },
+          query: (ref, ...constraints) => ({ type: 'query', ref, constraints }),
+          where: (field, op, value) => ({ kind: 'where', field, op, value }),
+          orderBy: field => ({ kind: 'orderBy', field }),
+          getDocs: async q => {
+            const ref = q.type === 'query' ? q.ref : q, filters = q.type === 'query' ? q.constraints.filter(c => c.kind === 'where') : [];
+            if (client.deny && client.deny(ref.path, 'list')) { const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; throw e; }
+            const prefix = ref.path + '/';
+            const docs = [...view()].filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+              .filter(([, val]) => filters.every(f => f.op === '==' && val[f.field] === f.value))
+              .map(([k, val]) => ({ id: k.slice(prefix.length), data: () => clone(val) }));
+            return { docs, size: docs.length, empty: docs.length === 0 };
+          },
           setDoc: (ref, d) => write([{ type: 'set', path: ref.path, data: d }]),
           updateDoc: (ref, f) => write([{ type: 'update', path: ref.path, data: f }]),
           deleteDoc: ref => write([{ type: 'delete', path: ref.path }]),

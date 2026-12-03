@@ -9,6 +9,7 @@ function serve(overrides = {}) {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
       let p = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+      if (p.endsWith('/')) p += 'index.html';
       if (p in overrides) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(overrides[p]); }
       const f = path.join(ROOT, p);
       if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('nf'); }

@@ -645,3 +645,34 @@ test('cloud does not recover products from orders while offline (the orders it s
   A.client.setOnline(true); await tick(12);
   assert.ok(server.get('meta/backfill-orders-v1'));
 });
+
+// ---------- orders that arrive from the website ----------
+const websiteOrder = (week, name, over = {}) => ({
+  status: 'new', provisional: true, num: 0, source: 'website', created: FIXED, forDate: week === WEEK ? '2026-12-03' : '2026-12-10', week,
+  name, phone: '9876543210', notes: 'Website order', items: [{ name: 'Sandwich', qty: 2, price: 60 }], ...over
+});
+
+test('a website order (number 0, provisional) gets the next number of its weekend when biteFlow is open', async () => {
+  const server = createFakeServer();
+  server.data.set('orders/o4', { num: 4, status: 'new', created: FIXED, week: WEEK, name: 'Existing', notes: '', items: [] });
+  server.data.set('meta/counter-' + WEEK, { next: 5 });
+  server.data.set('orders/web-1', websiteOrder(WEEK, 'Priya'));
+  server.data.set('orders/web-2', websiteOrder(WEEK, 'Ravi', { created: FIXED + 1000 }));
+  server.data.set('orders/web-3', websiteOrder(NEXT, 'Next weekend', { forDate: '2026-12-10' }));
+  const A = cloud(server); await tick(14);
+  const byName = Object.fromEntries(A.snap().orders.map(o => [o.name, o]));
+  assert.deepEqual([byName.Priya.num, byName.Ravi.num], [5, 6]);                       // in the order they were placed
+  assert.ok(A.snap().orders.every(o => !o.provisional));
+  assert.equal(byName.Priya.source, 'website'); assert.equal(byName.Priya.phone, '9876543210');   // the extra fields survive
+  assert.equal(server.get('meta/counter-' + WEEK).next, 7);
+  A.store.setWeek(NEXT); await tick();
+  assert.deepEqual(A.snap().orders.map(o => [o.name, o.num]), [['Next weekend', 1]]);   // another weekend counts on its own
+});
+
+test('a website order that arrives while biteFlow is open is numbered too, and the owner can change or delete it', async () => {
+  const server = createFakeServer(); const A = cloud(server); await tick();
+  server.data.set('orders/web-late', websiteOrder(WEEK, 'Late')); server.notify(); await tick(14);
+  assert.equal(A.snap().orders[0].num, 1);
+  await A.store.setStatus('web-late', 'ready'); await A.store.deleteOrder('web-late'); await tick();
+  assert.equal(A.snap().orders.length, 0);
+});
