@@ -230,3 +230,11 @@ dialog.planner[open]{display:flex}
 .pl-bar{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:2px solid var(--line)}
 .pl-bar b{font-size:14px;letter-spacing:.22em;text-transform:uppercase}
 #plFrame{flex:1;width:100%;border:0;background:var(--pink)}
+
+/* stripes behind the whole page, the order columns on one cream panel (like the website) */
+body{background:repeating-linear-gradient(90deg,var(--stripe) 0 36px,var(--pink) 36px 72px);padding-bottom:24px}
+html{scrollbar-color:var(--stripe) var(--pink)}
+main{background:var(--cream);border-radius:44px 30px 48px 34px/34px 48px 30px 44px;margin:16px 18px 0;padding:22px 18px 26px;box-shadow:0 4px 0 rgba(0,0,0,.06);flex:none;align-items:start}
+.menubar{background:var(--cream);border-radius:18px;padding:8px 14px}
+@media(max-width:800px){main{margin:12px 10px 0;padding:18px 12px 22px}}
+.col{background:#FFF1F7}.card{background:#fff}
