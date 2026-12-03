@@ -345,6 +345,40 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   assert.equal(await p.getAttribute('#cutoff', 'data-value'), '12:45');                       // Escape does not undo what was already chosen
   if (process.env.SHOT_DIR) { await p.click('#dPick'); await p.screenshot({ path: process.env.SHOT_DIR + '/picker-date.png' }); await p.keyboard.press('Escape'); await p.click('#cutoff'); await p.screenshot({ path: process.env.SHOT_DIR + '/picker-time.png' }); }
   await srv.close();
+  // stripes behind the whole page, the content on one cream panel (the same look as the customer page)
+  ({ p, srv } = await open({ width: 1200 }));
+  await ready(p);
+  const sty = (sel, prop) => p.locator(sel).first().evaluate((el, pr) => getComputedStyle(el).getPropertyValue(pr), prop);
+  assert.match(await sty('body', 'background-image'), /repeating-linear-gradient/);
+  assert.equal(await p.locator('.stripes').count(), 0);                                            // the old top and bottom bands are gone
+  assert.equal(await sty('main.owner', 'background-color'), 'rgb(255, 252, 245)');                  // one cream panel holds everything
+  assert.notEqual(await sty('main.owner', 'border-top-left-radius'), '0px');
+  assert.equal(await sty('.hero', 'background-color'), 'rgb(255, 252, 245)');
+  for (const sel of ['.daybar', '.side', '.manage', '#app .card']) assert.equal(await sty(sel, 'background-color'), 'rgb(255, 241, 247)', sel + ' is a light pink card on the panel');
+  const nums = rgb => rgb.match(/\d+/g).slice(0, 3).map(Number);
+  const lum3 = rgb => { const [r, g, bl] = nums(rgb).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const ratio3 = (x, y) => (Math.max(lum3(x), lum3(y)) + 0.05) / (Math.min(lum3(x), lum3(y)) + 0.05);
+  for (const [sel, bgSel] of [['.side h2', '.side'], ['.side .fine', '.side'], ['.side .fl', '.side'], ['.pick .nm', '.pick'], ['.dtitle b', '.daybar'], ['.dtitle small', '.daybar'], ['.manage .fine', '.manage'], ['#summary', '.side'], ['.linkbtn', 'main.owner'], ['.card h2', '.card']]) {
+    const fg = await sty(sel, 'color'), bg = await sty(bgSel, 'background-color');
+    assert.ok(ratio3(fg, bg) >= 4.5, sel + ' is readable: ' + fg + ' on ' + bg + ' = ' + ratio3(fg, bg).toFixed(1));
+  }
+  const pan = await p.locator('main.owner').boundingBox();
+  assert.ok(pan.x > 20 && pan.x + pan.width < 1200 - 20, 'stripes show on both sides of the panel');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 1200));
+  if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/owner-B-desktop.png' });
+  await srv.close();
+  // the sign-in card sits straight on the stripes, so it is cream
+  ({ p, srv } = await open({ width: 1200, signIn: false }));
+  assert.equal(await sty('.gate-card', 'background-color'), 'rgb(255, 252, 245)');
+  assert.equal(await p.locator('.stripes').count(), 0);
+  await srv.close();
+  // phone: a stripe margin on each side of the panel and nothing wider than the screen
+  ({ p, srv } = await open({ width: 360 }));
+  await ready(p);
+  { const pp = await p.locator('main.owner').boundingBox(); assert.ok(pp.x >= 8 && pp.x + pp.width <= 352, 'stripes frame the panel on a phone: ' + JSON.stringify(pp)); }
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360));
+  await srv.close();
+
   // 14. the other controls are in the page's style too: tick boxes, radio buttons, price boxes, the "Add a new item" arrow, scrollbars
   ({ p, srv } = await open({ width: 1200 }));
   await ready(p);

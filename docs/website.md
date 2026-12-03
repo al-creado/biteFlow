@@ -51,6 +51,10 @@ A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'w
 4. **Place a test order.** Open `/order/` on a phone, place an order, and check that WhatsApp opens with the message and that the order appears in biteFlow's New column and then gets a number.
 5. **Share the link** `https://al-creado.github.io/biteFlow/order/` in the WhatsApp status and on the poster.
 
+## Look of the pages
+
+Both pages have the stripes (mauve and pink) running behind the whole page, with the content on one large cream panel with soft curved corners, like the menu poster. Cards on the panel are a light pink so they stand out, and no text sits directly on the stripes. (`body.customer` in `order.css`, `body.owner-page` in `owner.css`.) biteFlow keeps its own look.
+
 ## Look and feel of the controls
 
 Nothing on these pages uses the browser's default-looking controls:

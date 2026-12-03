@@ -166,9 +166,34 @@ const SEED = [
   assert.equal(await p.evaluate(() => window.__pwned), undefined);
   await srv.close();
 
+  // 7b. stripes behind the whole page, with the content on one cream panel (like the menu poster)
+  ({ p, srv } = await open({ width: 1200, seed: SEED.concat([['siteDays/best-sellers', { published: true, names: ['Chicken Mayo Sandwich'] }]]) }));
+  const sty = (sel, prop) => p.locator(sel).first().evaluate((el, pr) => getComputedStyle(el).getPropertyValue(pr), prop);
+  assert.match(await sty('body', 'background-image'), /repeating-linear-gradient/);               // stripes run behind the whole page
+  assert.equal(await p.locator('.stripes').count(), 0);                                           // the old top and bottom bands are gone
+  assert.equal(await sty('.shell', 'background-color'), 'rgb(255, 252, 245)');                    // one cream panel holds the menu and the order box
+  assert.notEqual(await sty('.shell', 'border-top-left-radius'), '0px');
+  assert.equal(await sty('.item', 'background-color'), 'rgb(255, 241, 247)');                     // cards are a light pink so they stand out on it
+  assert.equal(await sty('.order-col', 'background-color'), 'rgb(255, 241, 247)');
+  assert.equal(await sty('footer', 'background-color'), 'rgb(255, 252, 245)');                    // the phone numbers are on cream, never on the stripes
+  assert.equal(await sty('.hero', 'background-color'), 'rgb(255, 252, 245)');
+  const parts = rgb => rgb.match(/\d+/g).slice(0, 3).map(Number);
+  const lum2 = rgb => { const [r, g, bl] = parts(rgb).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const ratio2 = (x, y) => (Math.max(lum2(x), lum2(y)) + 0.05) / (Math.min(lum2(x), lum2(y)) + 0.05);
+  for (const [sel, bgSel] of [['.item .nm', '.item'], ['.item .pr', '.item'], ['.cutoff', '.cutoff'], ['#specialsTitle', '.shell'], ['.order-col h2', '.order-col'], ['.order-col .fine', '.order-col'], ['footer', 'footer'], ['.empty-lines', '.order-col'], ['.hint', '.order-col']]) {
+    const fg = await sty(sel, 'color'), bg = await sty(bgSel, 'background-color');
+    assert.ok(ratio2(fg, bg) >= 4.5, sel + ' is readable: ' + fg + ' on ' + bg + ' = ' + ratio2(fg, bg).toFixed(1));
+  }
+  const sh = await p.locator('.shell').boundingBox(), vw = 1200;
+  assert.ok(sh.x > 20 && sh.x + sh.width < vw - 20, 'stripes show on both sides of the panel');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 1200));
+  if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/customer-B-desktop.png' });
+  await srv.close();
+
   // 8. phone: no sideways scrolling, big tap targets, the order bar leads to the order box
   ({ p, srv } = await open({ width: 360 }));
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'no horizontal scroll');
+  { const shp = await p.locator('.shell').boundingBox(); assert.ok(shp.x >= 8 && shp.x + shp.width <= 352, 'a stripe margin on each side of the panel on a phone: ' + JSON.stringify(shp)); }
   const addBox = await p.locator('#everydayList [data-add]').boundingBox();
   assert.ok(addBox.height >= 44 && addBox.width >= 44, 'add button is at least 44px: ' + JSON.stringify(addBox));
   assert.equal(await p.locator('#cartBar').isVisible(), false);
