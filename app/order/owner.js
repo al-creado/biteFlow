@@ -8,6 +8,10 @@
   const state = { items: [], days: {}, dayKey: '', picks: {}, cutoff: Core.DEFAULT_CUTOFF, best: new Set() };
   const STAR = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/></svg>';
   let db = null, auth = null, pendingMsg = '';
+  // date and time pickers in the page's own style (not the browser's boxes)
+  const dayPicker = Pickers.createDatePicker({ button: $('#dPick'), label: 'Jump to a date', onChange: key => setDay(key) });
+  const copyPicker = Pickers.createDatePicker({ button: $('#copyDate'), label: 'Copy from' });
+  const cutoffPicker = Pickers.createTimePicker({ button: $('#cutoff'), label: 'Orders close at', value: Core.DEFAULT_CUTOFF, onChange: v => { state.cutoff = v; renderStatus(); } });
 
   const show = (el, on) => { el.hidden = !on; };
   const today = () => Core.dateKey(new Date());
@@ -88,7 +92,7 @@
     const day = state.days[state.dayKey];
     state.picks = day ? Core.picksFromDay(day) : Core.defaultPicks(state.items);
     state.cutoff = (day && day.cutoff) || Core.DEFAULT_CUTOFF;
-    $('#cutoff').value = state.cutoff;
+    cutoffPicker.setValue(state.cutoff);
   }
   function setDay(key) {
     state.dayKey = key; say('');
@@ -124,8 +128,8 @@
     const key = state.dayKey, t = today();
     $('#dLabel').textContent = Core.dayLabel(key);
     $('#dRel').textContent = key === t ? 'Today' : key === Core.addDays(t, 1) ? 'Tomorrow' : key === Core.addDays(t, -1) ? 'Yesterday' : 'Menu for';
-    $('#dPick').value = key;
-    $('#copyDate').value = Core.addDays(key, -7);
+    dayPicker.setValue(key);
+    copyPicker.setValue(Core.addDays(key, -7));
   }
   function renderManage() {
     const active = state.items.filter(i => i.active).sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
@@ -151,12 +155,10 @@
     const row = e.target.closest('.pick');
     if (row && e.target.matches('[data-price]') && state.picks[row.dataset.id]) { state.picks[row.dataset.id].price = e.target.value; renderStatus(); }
   });
-  $('#cutoff').addEventListener('input', e => { if (e.target.value) { state.cutoff = e.target.value; renderStatus(); } });
 
   // ---------- day navigation ----------
   $('#dPrev').addEventListener('click', () => setDay(Core.addDays(state.dayKey, -1)));
   $('#dNext').addEventListener('click', () => setDay(Core.addDays(state.dayKey, 1)));
-  $('#dPick').addEventListener('change', e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); });
 
   // ---------- publish / unpublish ----------
   let working = false;
@@ -191,10 +193,10 @@
     let day = state.days[key];
     if (!day) { try { const s = await FB.getDoc(FB.doc(db, 'siteDays', key)); day = s.exists() ? s.data() : null; } catch (e) { day = null; } }
     if (!day || !(day.items || []).length) { say('There is no menu saved for ' + Core.dayLabel(key) + '.', true); return; }
-    state.picks = Core.picksFromDay(day); state.cutoff = day.cutoff || Core.DEFAULT_CUTOFF; $('#cutoff').value = state.cutoff;
+    state.picks = Core.picksFromDay(day); state.cutoff = day.cutoff || Core.DEFAULT_CUTOFF; cutoffPicker.setValue(state.cutoff);
     renderPicks(); renderStatus(); say('Copied the picks from ' + Core.dayLabel(key) + '. Press Publish to put them on the website.');
   }
-  $('#copyBtn').addEventListener('click', () => copyFrom($('#copyDate').value));
+  $('#copyBtn').addEventListener('click', () => copyFrom(copyPicker.getValue()));
   $('#copyLast').addEventListener('click', () => copyFrom(Core.addDays(state.dayKey, -7)));
 
   // ---------- add a new item ----------

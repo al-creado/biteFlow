@@ -7,8 +7,9 @@
 <title>Amylicious Owner</title>
 <meta name="theme-color" content="#FFC4DF">
 <link rel="icon" type="image/svg+xml" href="../icon.svg">
-<link rel="stylesheet" href="order.css?v=5">
-<link rel="stylesheet" href="owner.css?v=6">
+<link rel="stylesheet" href="order.css?v=6">
+<link rel="stylesheet" href="owner.css?v=9">
+<link rel="stylesheet" href="pickers.css?v=2">
 </head>
 <body>
 <div class="stripes top" aria-hidden="true"></div>
@@ -41,7 +42,7 @@
     <button class="round" id="dPrev" type="button" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <div class="dtitle"><small id="dRel">Tomorrow</small><b id="dLabel"></b></div>
     <button class="round" id="dNext" type="button" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-    <label class="datepick">Jump to <input type="date" id="dPick"></label>
+    <div class="datepick"><span class="fl" id="dPickLbl">Jump to</span><button type="button" id="dPick"></button></div>
     <span class="chip" id="status" data-kind="draft">Draft · not posted yet</span>
   </div>
   <p class="note" id="loadErr" hidden></p>
@@ -72,12 +73,12 @@
     <aside class="card side">
       <h2>This day</h2>
       <p class="fine" id="summary"></p>
-      <label>Orders close at <input type="time" id="cutoff" value="09:00"></label>
+      <div class="field"><span class="fl">Orders close at</span><button type="button" id="cutoff"></button></div>
       <button class="solid wide" id="publish" type="button">Publish</button>
       <button class="ghost wide" id="unpublish" type="button" hidden>Unpublish</button>
       <p class="note" id="msg" role="status" hidden></p>
       <h2>Copy from…</h2>
-      <label>Another day <input type="date" id="copyDate"></label>
+      <div class="field"><span class="fl">Another day</span><button type="button" id="copyDate"></button></div>
       <button class="ghost wide" id="copyBtn" type="button">Copy that day's picks</button>
       <button class="ghost wide" id="copyLast" type="button">Same weekday last week</button>
       <p class="fine">Copying only fills in the picks. Nothing goes live until you press Publish.</p>
@@ -100,6 +101,7 @@
 <script src="../store.js"></script>
 <script src="../auth.js"></script>
 <script src="order-core.js"></script>
+<script src="pickers.js"></script>
 <script src="owner.js"></script>
 </body>
 </html>

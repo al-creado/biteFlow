@@ -195,6 +195,23 @@ $('#plist').onchange = e => {
   store.setProductPrice(inp.dataset.id, Math.max(0, Number(inp.value) || 0));
 };
 
+// The app's own question and warning windows (instead of the browser's confirm and alert boxes).
+const cdlg = $('#cdlg');
+function ask(message, { title = 'Are you sure?', yes = 'Delete', danger = true, cancel = true } = {}) {
+  return new Promise(resolve => {
+    const yesBtn = $('#cYes'), noBtn = $('#cNo');
+    $('#cTitle').textContent = title; $('#cMsg').textContent = message;
+    yesBtn.textContent = yes; yesBtn.className = danger ? 'danger' : 'primary'; noBtn.hidden = !cancel;
+    const done = v => { cdlg.removeEventListener('cancel', onCancel); yesBtn.onclick = noBtn.onclick = null; if (cdlg.open) cdlg.close(); resolve(v); };
+    const onCancel = e => { e.preventDefault(); done(false); };           // Escape counts as "no"
+    cdlg.addEventListener('cancel', onCancel);
+    yesBtn.onclick = () => done(true); noBtn.onclick = () => done(false);
+    cdlg.showModal();
+    (cancel ? noBtn : yesBtn).focus();                                     // the safe choice is focused, so Enter cannot delete by accident
+  });
+}
+const notify = message => ask(message, { title: 'One moment', yes: 'OK', danger: false, cancel: false });
+
 const dlg = $('#dlg'), form = $('#form');
 let editingId = null;
 
@@ -299,7 +316,7 @@ form.addEventListener('submit', e => {
   const items = [...document.querySelectorAll('#lines .line')].map(l => ({
     name: l.dataset.name, qty: lineQty(l), price: Number(l.dataset.price) || 0, c: l.dataset.c === '' || l.dataset.c === undefined ? undefined : Number(l.dataset.c)
   })).filter(i => i.name);
-  if (!items.length) { e.preventDefault(); alert('Add at least one product with a quantity.'); return; }
+  if (!items.length) { e.preventDefault(); notify('Add at least one product with a quantity.'); return; }
   const data = { name: titleCase($('#fName').value.trim()), items, notes: $('#fNotes').value.trim() };
   if (editingId) store.updateOrder(editingId, data); else store.addOrder(data);
 });
@@ -308,13 +325,13 @@ dlg.addEventListener('cancel', e => { if (openDD) e.preventDefault(); });
 dlg.addEventListener('close', closeDD);
 dlg.addEventListener('scroll', closeDD, true);
 $('#fName').addEventListener('blur', e => { e.target.value = titleCase(e.target.value); });
-$('#delBtn').onclick = () => {
-  if (!confirm('Delete this order?')) return;
+$('#delBtn').onclick = async () => {
+  if (!(await ask('Delete this order?', { title: 'Delete order', yes: 'Delete' }))) return;
   store.deleteOrder(editingId); dlg.close();
 };
 $('#newBtn').onclick = () => openDlg(null);
-$('#clearBtn').onclick = () => {
-  if (!confirm('Remove all delivered orders from ' + Store.weekLabel(state.week) + '?')) return;
+$('#clearBtn').onclick = async () => {
+  if (!(await ask('Remove all delivered orders from ' + Store.weekLabel(state.week) + '?', { title: 'Clear delivered', yes: 'Remove' }))) return;
   store.clearDelivered();
 };
 document.addEventListener('click', e => {

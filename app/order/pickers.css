@@ -1,0 +1,33 @@
+/* date and time pickers, in the Amylicious style */
+.picker-btn{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:600 16px/1.2 Montserrat,system-ui,sans-serif;text-align:left;cursor:pointer}
+.picker-btn .ic{width:20px;height:20px;flex:none;color:var(--muted)}
+.picker-btn .pk-text{flex:1;min-width:0}
+.picker-btn:hover{border-color:var(--stripe)}
+.picker-btn[aria-expanded=true]{border-color:var(--ink);box-shadow:0 0 0 3px rgba(26,26,26,.12)}
+.picker-btn:focus-visible,.pk-pop button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+.pk-pop{position:fixed;z-index:80;width:332px;max-width:calc(100vw - 16px);padding:12px;background:var(--cream);color:var(--ink);border:2px solid var(--line);border-radius:20px;box-shadow:0 14px 34px rgba(120,50,80,.28)}
+.pk-pop[hidden]{display:none}
+.pk-pop button{font-family:Montserrat,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+.pk-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pk-title{font-size:16px}
+.pk-nav{width:44px;height:44px;padding:0;border-radius:50%;border:2px solid var(--ink);background:var(--cream);display:flex;align-items:center;justify-content:center}
+.pk-nav .ic{width:20px;height:20px}
+.pk-weekdays,.pk-days{display:grid;grid-template-columns:repeat(7,1fr)}
+.pk-weekdays span{padding:4px 0;text-align:center;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pk-day{min-height:44px;padding:0;border:0;border-radius:12px;background:transparent;font-size:15px;font-weight:600}
+.pk-day:hover{background:#FFE3EF}
+.pk-day.out{color:var(--muted);opacity:.55}
+.pk-day.today{box-shadow:inset 0 0 0 2px var(--stripe)}
+.pk-day.sel{background:var(--ink);color:var(--cream);opacity:1}
+.pk-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.pk-today,.pk-close{min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid var(--ink);background:var(--cream);font-size:15px;font-weight:700}
+.pk-pop .pk-done{background:var(--ink);color:var(--cream)}
+.pk-sub{margin:8px 0 6px;font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.pk-cols > div:first-child .pk-sub{margin-top:0}
+.pk-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.pk-opt{min-height:44px;padding:0;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:15px;font-weight:600}
+.pk-opt:hover{border-color:var(--stripe)}
+.pk-opt.sel{background:var(--ink);border-color:var(--ink);color:var(--cream)}
+.pk-ampm{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.pk-preview{font-size:16px;font-weight:700;color:var(--muted)}

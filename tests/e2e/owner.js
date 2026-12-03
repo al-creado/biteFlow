@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve } = require('../helpers/serve.js');
+const { pickDate, pickTime } = require('../helpers/pick.js');
 
 const fake = fs.readFileSync(path.resolve(__dirname, '../helpers/fake-fb.js'), 'utf8');
 const STUB = `(function(){ const module={exports:{}}; ${fake}
@@ -84,7 +85,7 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   assert.equal(await p.locator('#publish').textContent(), 'Publish changes');
   await row(p, 'Chicken Croquette').locator('[data-price]').fill('25');
   assert.equal(await text(p, '#status'), 'Live on the website');                       // put back: nothing to publish
-  await p.fill('#cutoff', '10:30');
+  await pickTime(p, '#cutoff', '10:30');
   assert.equal(await text(p, '#status'), 'Changes not published');
   await p.click('#publish');
   await p.waitForFunction(() => document.querySelector('#status').textContent === 'Live on the website');
@@ -120,18 +121,18 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   assert.equal(await p.locator('.pick.on').count(), 4);
   await p.click('#copyLast');                                                           // 28 Nov: nothing saved there
   assert.match(await text(p, '#msg'), /There is no menu saved for Saturday, 28 Nov\./);
-  await p.fill('#copyDate', FRI); await p.click('#copyBtn');
+  await pickDate(p, '#copyDate', FRI); await p.click('#copyBtn');
   assert.match(await text(p, '#msg'), /Copied the picks from Friday, 4 Dec/);
   assert.equal(await p.locator('.pick.on').count(), 6);                                 // 4 every-day + croquette + brownie
   assert.equal(await text(p, '#status'), 'Draft · not posted yet');
   assert.equal(await doc(p, 'siteDays/' + SAT), undefined);
   await p.click('#dPrev'); assert.equal(await text(p, '#dLabel'), 'Friday, 4 Dec');
   assert.equal(await text(p, '#status'), 'Live on the website');
-  await p.fill('#dPick', '2026-12-03');
+  await pickDate(p, '#dPick', '2026-12-03');
   assert.equal(await text(p, '#dRel'), 'Today');
 
   // 7. manage items: rename, change every-day, hide and show again; published days keep what they were published with
-  await p.fill('#dPick', FRI);
+  await pickDate(p, '#dPick', FRI);
   await p.locator('#manageList .mrow', { hasText: '' }).filter({ has: p.locator('input[value="Chicken Croquette"]') }).locator('[data-name]').fill('Chicken Croquette (2 nos)');
   await p.locator('#manageList [data-name]').first().press('Tab');
   await p.waitForSelector('.pick:has-text("Chicken Croquette (2 nos)")');
@@ -253,6 +254,148 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   await ready(p); await p.waitForSelector('.pick .best');
   assert.equal(await p.locator('.pick .best').count(), 1);                              // the saved list is still shown
   assert.equal(await p.evaluate(() => window.__server.log.filter(x => x.path === 'siteDays/best-sellers').length), 0);
+  await srv.close();
+
+  // 13. the date and time pickers: in the page's style, usable with mouse, touch and keyboard
+  ({ p, srv } = await open({ width: 1200 }));
+  await ready(p);
+  assert.equal(await p.locator('input[type=date], input[type=time]').count(), 0);          // none of the browser's own boxes
+  const dp = p.locator('.pk-date:not([hidden])'), tp = p.locator('.pk-time:not([hidden])');
+  assert.equal(await text(p, '#dPick'), 'Fri, 4 Dec 2026');
+  assert.equal(await p.getAttribute('#dPick', 'data-value'), '2026-12-04');
+  assert.equal(await p.getAttribute('#dPick', 'aria-label'), 'Jump to a date: Fri, 4 Dec 2026');
+  assert.equal(await p.getAttribute('#dPick', 'aria-expanded'), 'false');
+  assert.equal(await text(p, '#cutoff'), '9:00 am'); assert.equal(await text(p, '#copyDate'), 'Fri, 27 Nov 2026');
+  await p.click('#dPick');
+  assert.equal(await p.getAttribute('#dPick', 'aria-expanded'), 'true');
+  assert.equal(await dp.count(), 1);
+  assert.equal(await dp.locator('.pk-title').textContent(), 'December 2026');
+  assert.equal(await dp.locator('.pk-day').count(), 42);
+  assert.deepEqual(await dp.locator('.pk-weekdays span').allTextContents(), ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+  assert.equal(await dp.locator('.pk-day.sel').textContent(), '4');                          // the chosen day is marked
+  assert.equal(await dp.locator('.pk-day.sel').getAttribute('aria-pressed'), 'true');
+  assert.equal(await dp.locator('.pk-day[aria-current=date]').textContent(), '3');            // today is marked
+  assert.equal(await dp.locator('.pk-day[data-date="2026-12-04"]').getAttribute('aria-label'), 'Friday, 4 December 2026');
+  assert.equal(await dp.locator('.pk-day.out').first().getAttribute('data-date'), '2026-11-30');   // Monday-first grid starts on 30 Nov
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-12-04');   // focus is on the chosen day
+  // months can be stepped and the focus stays on the arrow you pressed
+  await dp.locator('[data-nav="1"]').click();
+  assert.equal(await dp.locator('.pk-title').textContent(), 'January 2027');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-nav')), '1');
+  await dp.locator('[data-nav="-1"]').click(); await dp.locator('[data-nav="-1"]').click();
+  assert.equal(await dp.locator('.pk-title').textContent(), 'November 2026');
+  // choosing a day closes it, changes the plan, and puts the focus back on the button
+  await dp.locator('[data-nav="1"]').click();
+  await dp.locator('[data-date="2026-12-09"]').click();
+  assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  assert.equal(await text(p, '#dPick'), 'Wed, 9 Dec 2026'); assert.equal(await text(p, '#dLabel'), 'Wednesday, 9 Dec');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'dPick');
+  // the Today button
+  await p.click('#dPick'); await dp.locator('.pk-today').click();
+  assert.equal(await p.getAttribute('#dPick', 'data-value'), '2026-12-03'); assert.equal(await text(p, '#dRel'), 'Today');
+  // keyboard: open with Enter, move with the arrows, page between months, choose with Enter, leave with Escape
+  await p.focus('#dPick'); await p.keyboard.press('Enter');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-12-03');
+  await p.keyboard.press('ArrowRight'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-12-04');
+  await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-12-11');
+  await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-12-03');
+  await p.keyboard.press('Home'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-11-30');   // start of that week
+  await p.keyboard.press('End'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2026-12-06');
+  await p.keyboard.press('PageDown');
+  assert.equal(await dp.locator('.pk-title').textContent(), 'January 2027');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-date')), '2027-01-06');
+  await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft');
+  await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft');                     // crossing back into December changes the month
+  assert.equal(await dp.locator('.pk-title').textContent(), 'December 2026');
+  await p.keyboard.press('Enter');
+  assert.equal(await p.getAttribute('#dPick', 'data-value'), '2026-12-30');
+  assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  await p.keyboard.press('Enter'); await p.keyboard.press('Escape');                                                                  // Escape closes without choosing and keeps the focus
+  assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  assert.equal(await p.getAttribute('#dPick', 'data-value'), '2026-12-30');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'dPick');
+  // clicking outside closes it; clicking the button again closes it; only one pop-up is open at a time
+  await p.click('#dPick'); await p.click('#dLabel'); assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  await p.click('#dPick'); await p.click('#dPick'); assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  await p.click('#dPick'); await p.click('#cutoff');
+  assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 1); assert.equal(await tp.count(), 1);
+  // time picker
+  assert.equal(await tp.locator('[data-h="9"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await tp.locator('[data-m="0"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await tp.locator('[data-pm="0"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await tp.locator('.pk-preview').textContent(), '9:00 am');
+  await tp.locator('[data-h="2"]').click(); assert.equal(await text(p, '#cutoff'), '2:00 am');
+  await tp.locator('[data-pm="1"]').click(); assert.equal(await p.getAttribute('#cutoff', 'data-value'), '14:00');
+  await tp.locator('[data-m="45"]').click(); assert.equal(await text(p, '#cutoff'), '2:45 pm');
+  assert.equal(await tp.locator('.pk-preview').textContent(), '2:45 pm');
+  await tp.locator('[data-h="12"]').click(); await tp.locator('[data-pm="0"]').click(); assert.equal(await p.getAttribute('#cutoff', 'data-value'), '00:45');   // 12 am is midnight
+  await tp.locator('[data-pm="1"]').click(); assert.equal(await p.getAttribute('#cutoff', 'data-value'), '12:45');                                           // 12 pm is noon
+  assert.equal(await text(p, '#status'), 'Draft · not posted yet');
+  // every button in the pop-ups has readable text (dark on light, or light on dark)
+  const lum = rgb => { const [r, g, bl] = rgb.match(/\d+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const contrast = (x, y) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
+  for (const sel of ['.pk-done', '.pk-opt.sel', '.pk-opt:not(.sel)']) {
+    const [bg, fg] = await tp.locator(sel).first().evaluate(el => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; });
+    assert.ok(contrast(bg, fg) >= 7, sel + ' text is readable: ' + bg + ' / ' + fg + ' = ' + contrast(bg, fg).toFixed(1));
+  }
+  await tp.locator('.pk-done').click(); assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'cutoff');
+  await p.click('#cutoff'); await p.keyboard.press('Escape'); assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
+  assert.equal(await p.getAttribute('#cutoff', 'data-value'), '12:45');                       // Escape does not undo what was already chosen
+  if (process.env.SHOT_DIR) { await p.click('#dPick'); await p.screenshot({ path: process.env.SHOT_DIR + '/picker-date.png' }); await p.keyboard.press('Escape'); await p.click('#cutoff'); await p.screenshot({ path: process.env.SHOT_DIR + '/picker-time.png' }); }
+  await srv.close();
+  // 14. the other controls are in the page's style too: tick boxes, radio buttons, price boxes, the "Add a new item" arrow, scrollbars
+  ({ p, srv } = await open({ width: 1200 }));
+  await ready(p);
+  const css = (sel, prop, pseudo) => p.locator(sel).first().evaluate((el, [pr, ps]) => getComputedStyle(el, ps || null).getPropertyValue(pr), [prop, pseudo]);
+  assert.equal(await css('.pick [data-on]', 'appearance'), 'none');                             // not the browser's check box
+  assert.equal(await css('.pick [data-on]', 'border-top-width'), '2px');
+  assert.equal(await css('.pick [data-on]', 'border-top-left-radius'), '6px');
+  assert.equal(await css('.pick [data-on]:not(:checked)', 'background-color'), 'rgb(255, 255, 255)');
+  assert.equal(await css('.pick [data-on]:checked', 'background-color'), 'rgb(26, 26, 26)');
+  assert.match(await css('.pick [data-on]:checked', 'background-image'), /url\("data:image\/svg\+xml/);   // the tick mark is drawn
+  assert.equal(await css('.opts [data-sold]', 'appearance'), 'none');
+  await p.click('#addBox summary');
+  assert.equal(await css('#addForm [type=radio]', 'appearance'), 'none');
+  assert.equal(await css('#addForm [type=radio]', 'border-top-left-radius'), '50%');
+  assert.equal(await css('#addForm [type=radio]:checked', 'background-color'), 'rgb(255, 255, 255)');
+  assert.match(await css('#addForm [type=radio]:checked', 'background-image'), /radial-gradient/);   // the dot
+  assert.equal(await css('#addForm [type=radio]:not(:checked)', 'background-image'), 'none');
+  assert.equal(await css('[data-price]', 'appearance'), 'textfield');                           // no browser up/down arrows on prices
+  assert.equal(await css('#aPrice', 'appearance'), 'textfield'); assert.equal(await css('[data-base]', 'appearance'), 'textfield');
+  assert.equal(await css('#addBox summary', 'list-style-type'), 'none');                         // no browser triangle
+  assert.notEqual(await css('#addBox summary', 'content', '::after'), 'none');                   // our own arrow instead
+  await p.waitForTimeout(300);                                                                   // let the little turn-over animation finish
+  assert.equal(await css('#addBox[open] summary', 'transform', '::after'), 'matrix(-1, 0, 0, -1, 0, 0)');   // which turns over when open
+  assert.notEqual(await css('html', 'scrollbar-color'), 'auto');                                 // the scrollbars use the page colours
+  await p.locator('#addForm [value=everyday]').check();                                          // the radio buttons still work
+  assert.equal(await p.locator('#addForm [value=special]').isChecked(), false);
+  await p.locator('.pick', { hasText: 'Chicken Croquette' }).locator('.chk').click();           // and a tap anywhere on the row ticks it
+  assert.equal(await p.locator('.pick', { hasText: 'Chicken Croquette' }).locator('[data-on]').isChecked(), true);
+  await p.keyboard.press('Tab');                                                                // a ring shows where the keyboard is
+  await p.focus('.pick [data-on]'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab');
+  assert.match(await css('.pick [data-on]:focus-visible', 'outline-width'), /^3px$/);
+  if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/owner-controls.png' });
+  await srv.close();
+  // on a phone: big touch targets, and the pop-up always fits on the screen (even near the bottom of the page)
+  ({ p, srv } = await open({ width: 360 }));
+  await ready(p);
+  await p.click('#dPick');
+  for (const [sel, what] of [['.pk-date .pk-day', 'day'], ['.pk-date .pk-nav', 'month arrow'], ['.pk-date .pk-today', 'Today']]) {
+    const bb = await p.locator(sel).first().boundingBox(); assert.ok(bb.height >= 44, what + ' is at least 44px tall: ' + bb.height);
+  }
+  let r = await p.locator('.pk-date:not([hidden])').boundingBox();
+  assert.ok(r.x >= 0 && r.x + r.width <= 360 && r.y >= 0, 'date pop-up fits across the phone: ' + JSON.stringify(r));
+  await p.keyboard.press('Escape');
+  await p.locator('#copyDate').scrollIntoViewIfNeeded(); await p.click('#copyDate');
+  r = await p.locator('.pk-date:not([hidden])').boundingBox();
+  assert.ok(r.x >= 0 && r.x + r.width <= 360 && r.y >= 0 && r.y + r.height <= 900, 'the pop-up near the bottom still fits: ' + JSON.stringify(r));
+  await p.keyboard.press('Escape');
+  await p.locator('#cutoff').scrollIntoViewIfNeeded(); await p.click('#cutoff');
+  for (const sel of ['.pk-time .pk-opt', '.pk-time .pk-done']) { const bb = await p.locator(sel).first().boundingBox(); assert.ok(bb.height >= 44, sel + ' is at least 44px tall'); }
+  r = await p.locator('.pk-time:not([hidden])').boundingBox();
+  assert.ok(r.x >= 0 && r.x + r.width <= 360 && r.y >= 0 && r.y + r.height <= 900, 'time pop-up fits: ' + JSON.stringify(r));
   await srv.close();
 
   assert.deepEqual(errs, []);

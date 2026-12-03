@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <section id="login" class="login" hidden data-state="form">
@@ -81,6 +81,11 @@
   <p id="iErr" class="login-err" role="alert"></p>
   <div class="actions"><button type="button" id="iNever">Don't ask again</button><span class="spacer"></span><button type="button" id="iLater">Not now</button><button type="button" id="iUpload" class="primary">Upload</button></div>
 </dialog>
+<dialog id="cdlg" class="confirm">
+  <h3 id="cTitle">Are you sure?</h3>
+  <p id="cMsg" class="a-status"></p>
+  <div class="actions"><button type="button" id="cNo">Cancel</button><span class="spacer"></span><button type="button" id="cYes" class="danger">Delete</button></div>
+</dialog>
 <dialog id="adlg">
   <h3>Account</h3>
   <p id="aEmail" class="a-email"></p>
@@ -100,10 +105,10 @@
   </section>
   <div class="actions"><span class="spacer"></span><button type="button" id="pClose">Done</button></div>
 </dialog>
-<script src="firebase-config.js?v=25"></script>
-<script src="vendor/firebase.js?v=25"></script>
-<script src="store.js?v=25"></script>
-<script src="auth.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="firebase-config.js?v=26"></script>
+<script src="vendor/firebase.js?v=26"></script>
+<script src="store.js?v=26"></script>
+<script src="auth.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

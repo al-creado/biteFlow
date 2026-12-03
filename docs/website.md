@@ -22,7 +22,7 @@ Items that are ordered the most get a gold **Best seller** tag beside their name
 - **What counts:** total quantity per item over the last 60 days, from every order (biteFlow and website). The top three items with at least five sold are best sellers. Names are matched without caring about capitals or spaces, so renaming an item starts it again from zero.
 - **Who works it out:** customers cannot read orders, so the owner page does it each time it is opened and publishes the names as `siteDays/best-sellers` (`published: true`, `names`, `windowDays`, `updatedAt`; names only, no sales figures). It is rewritten only when the list changes. This document lives in the same collection as the daily menus but is not a menu day, and it needs no change to the security rules.
 - **Keeping it fresh:** the list updates when the owner page is opened, so open it now and then (publishing a menu does this too).
-- **If it cannot be worked out or read:** the page keeps the last saved list, or shows no ribbons. Nothing else is affected.
+- **If it cannot be worked out or read:** the page keeps the last saved list, or shows no tags. Nothing else is affected.
 - The numbers are `BEST_SELLER_COUNT`, `BEST_SELLER_MIN_QTY` and `BEST_SELLER_DAYS` in `app/order/order-core.js`.
 
 ## Data
@@ -50,6 +50,15 @@ A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'w
 3. **Add the items.** Open `/order/owner.html`, sign in, and look at the seeded items (the poster menu). Change names, prices or the every-day / special split as you like. Plan and **Publish** today's and tomorrow's menu.
 4. **Place a test order.** Open `/order/` on a phone, place an order, and check that WhatsApp opens with the message and that the order appears in biteFlow's New column and then gets a number.
 5. **Share the link** `https://al-creado.github.io/biteFlow/order/` in the WhatsApp status and on the poster.
+
+## Look and feel of the controls
+
+Nothing on these pages uses the browser's default-looking controls:
+
+- **Dates and times** on the owner page use the page's own calendar and time pickers (`app/order/pickers.js`, `pickers.css`). They work with mouse, touch and keyboard (arrow keys, Page Up / Page Down, Home / End, Enter, Escape) and have 44px touch targets.
+- **Tick boxes, radio buttons, number boxes (no up/down arrows), the "Add a new item" arrow and the scrollbars** are drawn in the page style.
+- **In biteFlow**, "Delete this order?", "Remove all delivered orders?" and the "add at least one product" warning are the app's own windows, not the browser's.
+- Still not styleable from the page: the prompts the desktop app shows for updates (they come from Windows and macOS), and the browser's own password-saving and autofill pop-ups.
 
 ## Tests
 

@@ -17,6 +17,7 @@ const { serve } = require('../helpers/serve.js');
   assert.equal(await p.textContent('#syncPill .pill-t'), 'Local only');
 
   const count = s => p.locator(`.col[data-status=${s}] .card`).count();
+  const text = s => p.textContent(s);
   // seeded menu on a fresh device
   await p.click('#prodBtn');
   assert.equal(await p.locator('#plist li').count(), 4);
@@ -79,6 +80,50 @@ const { serve } = require('../helpers/serve.js');
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#exportBtn')]);
   const csv = fs.readFileSync(await d.path(), 'utf8');
   assert.match(csv, /"Total"/); assert.match(csv, /,500,/);
+
+  // the app's own pop-ups instead of the browser's: no native dialogs, same style, safe defaults
+  let natives = 0; p.on('dialog', d => { natives++; d.dismiss(); });
+  const cd = p.locator('#cdlg[open]');
+  await p.click('#prodBtn');
+  assert.equal(await p.locator('.pp input').first().evaluate(el => getComputedStyle(el).appearance), 'textfield');   // no browser arrows on price boxes
+  await p.click('#pClose');
+  // delete an order: Cancel and Escape keep it, Delete removes it
+  await p.click('.col[data-status=delivered] [data-act=edit]');
+  await p.click('#delBtn');
+  assert.equal(await cd.count(), 1);
+  assert.equal(await text('#cMsg'), 'Delete this order?');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'cNo');                  // Cancel is focused, so Enter cannot delete by accident
+  assert.equal(await p.locator('#cYes').textContent(), 'Delete');
+  assert.equal(await p.locator('#cYes.danger').count(), 1);
+  await p.click('#cNo');
+  assert.equal(await cd.count(), 0); assert.equal(await p.locator('#dlg[open]').count(), 1);   // the edit window is still there
+  assert.equal(await count('delivered'), 1);
+  await p.click('#delBtn'); await p.keyboard.press('Escape');
+  assert.equal(await cd.count(), 0); assert.equal(await count('delivered'), 1);
+  await p.click('#delBtn'); await p.click('#cYes');
+  assert.equal(await cd.count(), 0); assert.equal(await p.locator('#dlg[open]').count(), 0);
+  assert.equal(await count('delivered'), 0);
+  // "nothing ticked" warning: one OK button, the order window stays open
+  await p.click('#newBtn');
+  await p.click('#dlg button[type=submit]');
+  assert.equal(await cd.count(), 1);
+  assert.equal(await text('#cMsg'), 'Add at least one product with a quantity.');
+  assert.equal(await p.locator('#cNo').isVisible(), false);
+  assert.equal(await p.locator('#cYes').textContent(), 'OK'); assert.equal(await p.locator('#cYes.primary').count(), 1);
+  await p.click('#cYes');
+  assert.equal(await cd.count(), 0); assert.equal(await p.locator('#dlg[open]').count(), 1);
+  await p.click('#cancelBtn');
+  // clear delivered orders: asks first, names the weekend
+  await p.click('#newBtn'); await p.click('#lines .line .dd-btn'); await p.click('.dd-list:not([hidden]) li:nth-child(1)'); await p.click('#dlg button[type=submit]');
+  await p.click('.col[data-status=new] [data-act=next]'); await p.click('.col[data-status=ready] [data-act=next]');
+  assert.equal(await count('delivered'), 1);
+  await p.click('#clearBtn');
+  assert.match(await text('#cMsg'), /^Remove all delivered orders from Sun \d{1,2} [A-Z][a-z]{2}\?$/);
+  assert.equal(await p.locator('#cYes').textContent(), 'Remove');
+  await p.click('#cNo'); assert.equal(await count('delivered'), 1);
+  await p.click('#clearBtn'); await p.click('#cYes'); assert.equal(await count('delivered'), 0);
+  assert.equal(natives, 0, 'the browser\'s own dialogs were never used');
+  assert.ok(await p.locator('#cdlg').evaluate(el => getComputedStyle(el).borderTopColor !== 'rgb(0, 0, 0)'), 'styled like the other windows');
 
   // local-only mode has no account: the Sign out button must really be hidden (not just have the hidden attribute)
   await p.click('#syncPill');
