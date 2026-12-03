@@ -97,7 +97,51 @@
     return { ok: Object.keys(errors).length === 0, errors, phone: ten };
   }
 
+  // ---------- owner page: planning a day ----------
+  // The poster menu. Stable ids make seeding safe to repeat; the owner can change all of it afterwards.
+  const SEED_ITEMS = [
+    { id: 'seed-chicken-junglee-sandwich', name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 },
+    { id: 'seed-chicken-mayo-sandwich', name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 },
+    { id: 'seed-chicken-masala-salami-sandwich', name: 'Chicken Masala Salami Sandwich', price: 60, everyday: true, active: true, sort: 30 },
+    { id: 'seed-chicken-ham-n-cheese-sandwich', name: 'Chicken Ham n Cheese Sandwich', price: 100, everyday: true, active: true, sort: 40 },
+    { id: 'seed-chicken-croquette', name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 110 },
+    { id: 'seed-meat-loaf-sandwich', name: 'Meat Loaf Sandwich', price: 75, everyday: false, active: true, sort: 120 },
+    { id: 'seed-custard-caramel', name: 'Custard Caramel', price: 50, everyday: false, active: true, sort: 130 }
+  ];
+  const bySort = (a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || String(a.name).localeCompare(String(b.name));
+  function defaultPicks(items) {
+    const picks = {};
+    items.forEach(i => { if (i.active && i.everyday) picks[i.id] = { price: Number(i.price) || 0, soldOut: false }; });
+    return picks;
+  }
+  function picksFromDay(day) {
+    const picks = {};
+    ((day && day.items) || []).forEach(i => { picks[i.id] = { price: Number(i.price) || 0, soldOut: !!i.soldOut }; });
+    return picks;
+  }
+  function pickerItems(items, day) {
+    const inDay = new Set(((day && day.items) || []).map(i => i.id));
+    return items.filter(i => i.active || inDay.has(i.id)).sort(bySort);
+  }
+  // What gets published: a snapshot of the ticked items, so later price edits never change a published day.
+  function buildDay(items, picks, cutoff, now) {
+    return {
+      published: true, cutoff: cutoff || DEFAULT_CUTOFF, updatedAt: now,
+      items: items.filter(i => picks[i.id]).sort(bySort).map(i => ({
+        id: i.id, name: i.name, price: Math.max(0, Number(picks[i.id].price) || 0), kind: i.everyday ? 'everyday' : 'special', soldOut: !!picks[i.id].soldOut
+      }))
+    };
+  }
+  function dayStatus(saved, built) {
+    if (!saved || saved.published !== true) return 'draft';
+    const same = JSON.stringify({ cutoff: saved.cutoff, items: saved.items }) === JSON.stringify({ cutoff: built.cutoff, items: built.items });
+    return same ? 'live' : 'changed';
+  }
+  const nextSort = items => items.reduce((m, i) => Math.max(m, Number(i.sort) || 0), 0) + 10;
+  const makeItemId = (nowMs, rnd) => { const r = (rnd || Math.random)(); return 'item-' + nowMs + '-' + (typeof r === 'number' ? r.toString(36).slice(2, 8) : String(r)); };
+
   return {
+    SEED_ITEMS, defaultPicks, picksFromDay, pickerItems, buildDay, dayStatus, nextSort, makeItemId,
     WHATSAPP_NUMBER, SHOP_PHONES, DEFAULT_CUTOFF,
     dateKey, addDays, dayTabs, dayLabel, shortDayLabel, formatTime, cutoffLabel, cutoffMs, isOpen, startDay, weekFor,
     normalizePhone, formatPhone, money, cartTotal, cartLines,

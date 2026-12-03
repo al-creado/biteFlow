@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Amylicious Owner</title>
+<meta name="theme-color" content="#FFC4DF">
+<link rel="icon" type="image/svg+xml" href="../icon.svg">
+<link rel="stylesheet" href="order.css?v=2">
+<link rel="stylesheet" href="owner.css?v=1">
+</head>
+<body>
+<div class="stripes top" aria-hidden="true"></div>
+<header class="hero">
+  <svg class="bow" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 33C22 20 7 19 9 29c2 10 16 8 23 4z"/><path d="M32 33C42 20 57 19 55 29c-2 10-16 8-23 4z"/><path d="M32 33c-4 9-8 17-10 25"/><path d="M32 33c4 9 8 17 10 25"/></svg>
+  <h1 class="script">Amylicious</h1>
+  <p class="tag">Owner · Plan a day</p>
+</header>
+
+<section class="gate" id="gate">
+  <div class="card gate-card">
+    <p class="note" id="gateMsg">Loading…</p>
+    <button class="solid" id="retry" type="button" hidden>Try again</button>
+    <form id="loginForm" hidden>
+      <h2>Sign in</h2>
+      <label>Email <input id="loginEmail" type="email" autocomplete="username" required></label>
+      <label>Password <input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="loginErr" role="alert"></p>
+      <button class="solid wide" id="loginSubmit" type="submit">Sign in</button>
+      <p class="or" id="orLine">or</p>
+      <button class="ghost wide" id="googleBtn" type="button">Sign in with Google</button>
+    </form>
+  </div>
+</section>
+
+<main class="owner" id="app" hidden>
+  <div class="card daybar">
+    <button class="round" id="dPrev" type="button" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="dtitle"><small id="dRel">Tomorrow</small><b id="dLabel"></b></div>
+    <button class="round" id="dNext" type="button" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <label class="datepick">Jump to <input type="date" id="dPick"></label>
+    <span class="chip" id="status" data-kind="draft">Draft · not posted yet</span>
+    <span class="sp"></span>
+    <a href="./" target="_blank" rel="noopener">View customer page</a>
+    <button class="ghost" id="signOut" type="button">Sign out</button>
+  </div>
+  <p class="note" id="loadErr" hidden></p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Specials</h2>
+      <ul class="picks" id="specialPicks"></ul>
+      <p class="fine" id="noSpecials" hidden>No specials yet. Add a new item below.</p>
+      <h2>Every Day</h2>
+      <ul class="picks" id="everydayPicks"></ul>
+      <p class="fine" id="noEveryday" hidden>No every-day items yet.</p>
+      <details class="addbox" id="addBox">
+        <summary>Add a new item</summary>
+        <form id="addForm" novalidate>
+          <label>Name <input id="aName" maxlength="80" required></label>
+          <label>Price (₹) <input id="aPrice" type="number" min="0" step="any" required></label>
+          <fieldset><legend>On the menu</legend>
+            <label class="radio"><input type="radio" name="aKind" value="special" checked> Only on the days I pick (special)</label>
+            <label class="radio"><input type="radio" name="aKind" value="everyday"> Every day</label>
+          </fieldset>
+          <p class="err" id="addErr" role="alert"></p>
+          <button class="solid" type="submit">Add and tick for this day</button>
+        </form>
+      </details>
+    </section>
+
+    <aside class="card side">
+      <h2>This day</h2>
+      <p class="fine" id="summary"></p>
+      <label>Orders close at <input type="time" id="cutoff" value="09:00"></label>
+      <button class="solid wide" id="publish" type="button">Publish</button>
+      <button class="ghost wide" id="unpublish" type="button" hidden>Unpublish</button>
+      <p class="note" id="msg" role="status" hidden></p>
+      <h2>Copy from…</h2>
+      <label>Another day <input type="date" id="copyDate"></label>
+      <button class="ghost wide" id="copyBtn" type="button">Copy that day's picks</button>
+      <button class="ghost wide" id="copyLast" type="button">Same weekday last week</button>
+      <p class="fine">Copying only fills in the picks. Nothing goes live until you press Publish.</p>
+    </aside>
+  </div>
+
+  <section class="card manage" id="manage">
+    <h2>Manage items</h2>
+    <p class="fine">Rename items, change their usual price, switch them between every day and special, or hide old ones. Hidden items are kept, never deleted. A published day keeps the prices it was published with.</p>
+    <ul class="manage-list" id="manageList"></ul>
+    <h2 id="hiddenTitle" hidden>Hidden items</h2>
+    <ul class="manage-list" id="hiddenList"></ul>
+  </section>
+</main>
+
+<div class="stripes bottom" aria-hidden="true"></div>
+
+<script src="../firebase-config.js"></script>
+<script src="../vendor/firebase.js"></script>
+<script src="../store.js"></script>
+<script src="../auth.js"></script>
+<script src="order-core.js"></script>
+<script src="owner.js"></script>
+</body>
+</html>

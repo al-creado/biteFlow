@@ -1,0 +1,233 @@
+/* Amylicious owner page: choose each day's menu from the item list and publish it to the website. */
+(function () {
+  'use strict';
+  const Core = window.OrderCore, FB = window.FB, cfg = window.FIREBASE_CONFIG, Auth = window.Auth;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const WRITE_WAIT_MS = 10000;
+  const state = { items: [], days: {}, dayKey: '', picks: {}, cutoff: Core.DEFAULT_CUTOFF };
+  let db = null, auth = null, pendingMsg = '';
+
+  const show = (el, on) => { el.hidden = !on; };
+  const today = () => Core.dateKey(new Date());
+  // a write that never confirms (no connection) must not leave the page stuck
+  const withTimeout = p => new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), WRITE_WAIT_MS);
+    Promise.resolve(p).then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
+  function say(text, bad) {
+    const m = $('#msg'); m.textContent = text; m.hidden = !text; m.classList.toggle('err-note', !!bad);
+  }
+  function problem(e) {
+    return e && e.code === 'permission-denied' ? 'This account is not allowed to change the menu.'
+      : e && e.code === 'timeout' ? 'Could not confirm. Check your connection, then try again.' : 'Something went wrong. Please try again.';
+  }
+
+  // ---------- sign-in gate ----------
+  function gate(msg, opts) {
+    opts = opts || {};
+    show($('#gate'), true); show($('#app'), false);
+    $('#gateMsg').textContent = msg || ''; show($('#gateMsg'), !!msg);
+    show($('#retry'), !!opts.retry); show($('#loginForm'), !!opts.login);
+    if (opts.login) { $('#loginErr').textContent = pendingMsg; pendingMsg = ''; }
+  }
+  function wireLogin() {
+    const google = $('#googleBtn');
+    google.hidden = !Auth.googleAvailable(window.location); $('#orLine').hidden = google.hidden;
+    const busy = b => { $('#loginSubmit').disabled = b; google.disabled = b; };
+    const fail = e => { $('#loginErr').textContent = Auth.errorMessage(e && e.code); };
+    $('#loginForm').addEventListener('submit', e => {
+      e.preventDefault(); $('#loginErr').textContent = ''; busy(true);
+      FB.signInWithEmailAndPassword(auth, $('#loginEmail').value.trim(), $('#loginPass').value).catch(fail).finally(() => busy(false));
+    });
+    google.addEventListener('click', () => {
+      $('#loginErr').textContent = ''; busy(true);
+      FB.signInWithPopup(auth, new FB.GoogleAuthProvider()).catch(e => { if (!e || e.code !== 'auth/popup-closed-by-user') fail(e); }).finally(() => busy(false));
+    });
+    $('#retry').addEventListener('click', enter);
+    $('#signOut').addEventListener('click', () => FB.signOut(auth));
+  }
+
+  async function enter() {
+    gate('Loading…');
+    try {
+      // listing the days is allowed for the owner only, so it doubles as the "is this account allowed" check
+      const [daysSnap, itemsSnap] = await Promise.all([FB.getDocs(FB.collection(db, 'siteDays')), FB.getDocs(FB.collection(db, 'siteItems'))]);
+      state.days = {}; daysSnap.docs.forEach(d => { state.days[d.id] = d.data(); });
+      state.items = itemsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!state.items.length) {                                    // first time: start from the poster menu
+        await withTimeout(Promise.all(Core.SEED_ITEMS.map(i => FB.setDoc(FB.doc(db, 'siteItems', i.id), { name: i.name, price: i.price, everyday: i.everyday, active: i.active, sort: i.sort }))));
+        state.items = Core.SEED_ITEMS.map(i => ({ ...i }));
+      }
+    } catch (e) {
+      if (e && e.code === 'permission-denied') { pendingMsg = Auth.errorMessage('permission-denied'); FB.signOut(auth); return; }
+      gate('Could not load the menu list. Check your connection and try again.', { retry: true });
+      return;
+    }
+    show($('#gate'), false); show($('#app'), true);
+    setDay(Core.addDays(today(), 1));                                // planning starts with tomorrow
+  }
+
+  // ---------- the day being planned ----------
+  function loadPicks() {
+    const day = state.days[state.dayKey];
+    state.picks = day ? Core.picksFromDay(day) : Core.defaultPicks(state.items);
+    state.cutoff = (day && day.cutoff) || Core.DEFAULT_CUTOFF;
+    $('#cutoff').value = state.cutoff;
+  }
+  function setDay(key) {
+    state.dayKey = key; say('');
+    loadPicks(); renderAll();
+  }
+  const itemById = id => state.items.find(i => i.id === id);
+  const pickerList = () => Core.pickerItems(state.items, { items: Object.keys(state.picks).map(id => ({ id })) });
+
+  function pickRow(it) {
+    const p = state.picks[it.id], on = !!p;
+    return `<li class="pick${on ? ' on' : ''}" data-id="${esc(it.id)}"><label class="chk"><input type="checkbox" data-on${on ? ' checked' : ''}><span class="nm">${esc(it.name)}${it.active ? '' : ' <small>(hidden)</small>'}</span><small class="base">${Core.money(it.price)}</small></label>`
+      + `<div class="opts"${on ? '' : ' hidden'}><label>₹ <input type="number" min="0" step="any" data-price value="${p ? p.price : it.price}" aria-label="Price of ${esc(it.name)} on this day"></label><label><input type="checkbox" data-sold${p && p.soldOut ? ' checked' : ''}> Sold out</label></div></li>`;
+  }
+  function renderPicks() {
+    const list = pickerList(), specials = list.filter(i => !i.everyday), every = list.filter(i => i.everyday);
+    $('#specialPicks').innerHTML = specials.map(pickRow).join(''); show($('#noSpecials'), !specials.length);
+    $('#everydayPicks').innerHTML = every.map(pickRow).join(''); show($('#noEveryday'), !every.length);
+  }
+  function renderStatus() {
+    const key = state.dayKey, saved = state.days[key];
+    const built = Core.buildDay(state.items, state.picks, state.cutoff, 0);
+    const st = Core.dayStatus(saved, built);
+    const chip = $('#status'); chip.dataset.kind = st;
+    chip.textContent = st === 'live' ? 'Live on the website' : st === 'changed' ? 'Changes not published' : 'Draft · not posted yet';
+    const pub = $('#publish');
+    pub.textContent = st === 'changed' ? 'Publish changes' : st === 'live' ? 'Published' : 'Publish';
+    pub.disabled = st === 'live';
+    show($('#unpublish'), !!(saved && saved.published));
+    const sold = built.items.filter(i => i.soldOut).length;
+    $('#summary').textContent = built.items.length + (built.items.length === 1 ? ' item' : ' items') + ' on the menu' + (sold ? ' (' + sold + ' sold out)' : '') + '.';
+  }
+  function renderDay() {
+    const key = state.dayKey, t = today();
+    $('#dLabel').textContent = Core.dayLabel(key);
+    $('#dRel').textContent = key === t ? 'Today' : key === Core.addDays(t, 1) ? 'Tomorrow' : key === Core.addDays(t, -1) ? 'Yesterday' : 'Menu for';
+    $('#dPick').value = key;
+    $('#copyDate').value = Core.addDays(key, -7);
+  }
+  function renderManage() {
+    const active = state.items.filter(i => i.active).sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
+    const hidden = state.items.filter(i => !i.active);
+    $('#manageList').innerHTML = active.map(i => `<li class="mrow" data-id="${esc(i.id)}"><input type="text" data-name value="${esc(i.name)}" maxlength="80" aria-label="Name"><input type="number" min="0" step="any" data-base value="${Number(i.price) || 0}" aria-label="Usual price of ${esc(i.name)}"><div class="mopts"><label><input type="checkbox" data-every${i.everyday ? ' checked' : ''}> Every day</label><button class="ghost hide" type="button" data-hide>Hide</button></div></li>`).join('');
+    $('#hiddenList').innerHTML = hidden.map(i => `<li class="mrow hidden-row" data-id="${esc(i.id)}"><span>${esc(i.name)} · ${Core.money(i.price)}</span><button class="ghost" type="button" data-show>Show again</button></li>`).join('');
+    show($('#hiddenTitle'), hidden.length > 0);
+  }
+  function renderAll() { renderDay(); renderPicks(); renderStatus(); renderManage(); }
+
+  // ---------- picking ----------
+  $('#app').addEventListener('change', e => {
+    const row = e.target.closest('.pick'); if (!row) return;
+    const id = row.dataset.id, it = itemById(id);
+    if (e.target.matches('[data-on]')) {
+      if (e.target.checked) state.picks[id] = { price: Number(it.price) || 0, soldOut: false }; else delete state.picks[id];
+      row.classList.toggle('on', e.target.checked); $('.opts', row).hidden = !e.target.checked;
+      if (e.target.checked) $('[data-price]', row).value = state.picks[id].price;
+    } else if (e.target.matches('[data-sold]') && state.picks[id]) state.picks[id].soldOut = e.target.checked;
+    renderStatus();
+  });
+  $('#app').addEventListener('input', e => {
+    const row = e.target.closest('.pick');
+    if (row && e.target.matches('[data-price]') && state.picks[row.dataset.id]) { state.picks[row.dataset.id].price = e.target.value; renderStatus(); }
+  });
+  $('#cutoff').addEventListener('input', e => { if (e.target.value) { state.cutoff = e.target.value; renderStatus(); } });
+
+  // ---------- day navigation ----------
+  $('#dPrev').addEventListener('click', () => setDay(Core.addDays(state.dayKey, -1)));
+  $('#dNext').addEventListener('click', () => setDay(Core.addDays(state.dayKey, 1)));
+  $('#dPick').addEventListener('change', e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); });
+
+  // ---------- publish / unpublish ----------
+  let working = false;
+  async function publish() {
+    if (working) return;
+    const key = state.dayKey, built = Core.buildDay(state.items, state.picks, state.cutoff, Date.now());
+    if (!built.items.length) { say('Tick at least one item first.', true); return; }
+    working = true; $('#publish').disabled = true; say('Publishing…');
+    try {
+      await withTimeout(FB.setDoc(FB.doc(db, 'siteDays', key), built));
+      state.days[key] = built; say('Published. Customers can order for ' + Core.dayLabel(key) + ' now.');
+    } catch (e) { say(problem(e), true); }
+    working = false; renderStatus();
+  }
+  async function unpublish() {
+    if (working) return;
+    const key = state.dayKey, saved = state.days[key]; if (!saved) return;
+    working = true; say('Taking it off the website…');
+    try {
+      const patch = { published: false, updatedAt: Date.now() };
+      await withTimeout(FB.updateDoc(FB.doc(db, 'siteDays', key), patch));
+      state.days[key] = { ...saved, ...patch }; say('Unpublished. Customers no longer see ' + Core.dayLabel(key) + '.');
+    } catch (e) { say(problem(e), true); }
+    working = false; renderStatus();
+  }
+  $('#publish').addEventListener('click', publish);
+  $('#unpublish').addEventListener('click', unpublish);
+
+  // ---------- copy from another day ----------
+  async function copyFrom(key) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key || '')) { say('Pick a day to copy from.', true); return; }
+    let day = state.days[key];
+    if (!day) { try { const s = await FB.getDoc(FB.doc(db, 'siteDays', key)); day = s.exists() ? s.data() : null; } catch (e) { day = null; } }
+    if (!day || !(day.items || []).length) { say('There is no menu saved for ' + Core.dayLabel(key) + '.', true); return; }
+    state.picks = Core.picksFromDay(day); state.cutoff = day.cutoff || Core.DEFAULT_CUTOFF; $('#cutoff').value = state.cutoff;
+    renderPicks(); renderStatus(); say('Copied the picks from ' + Core.dayLabel(key) + '. Press Publish to put them on the website.');
+  }
+  $('#copyBtn').addEventListener('click', () => copyFrom($('#copyDate').value));
+  $('#copyLast').addEventListener('click', () => copyFrom(Core.addDays(state.dayKey, -7)));
+
+  // ---------- add a new item ----------
+  $('#addForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#addErr'); err.textContent = '';
+    const name = $('#aName').value.trim(), raw = $('#aPrice').value, price = Number(raw);
+    if (!name) { err.textContent = 'Please type a name.'; return; }
+    if (raw === '' || !(price >= 0)) { err.textContent = 'Please enter a price.'; return; }
+    if (state.items.some(i => i.active && i.name.toLowerCase() === name.toLowerCase())) { err.textContent = 'That item is already in the list.'; return; }
+    const id = Core.makeItemId(Date.now()), everyday = $('#addForm [name=aKind]:checked').value === 'everyday';
+    const data = { name, price, everyday, active: true, sort: Core.nextSort(state.items) };
+    try { await withTimeout(FB.setDoc(FB.doc(db, 'siteItems', id), data)); } catch (x) { err.textContent = problem(x); return; }
+    state.items.push({ id, ...data }); state.picks[id] = { price, soldOut: false };
+    $('#addForm').reset(); renderAll();
+  });
+
+  // ---------- manage items ----------
+  async function saveItem(id, patch) {
+    const it = itemById(id); if (!it) return;
+    try { await withTimeout(FB.updateDoc(FB.doc(db, 'siteItems', id), patch)); Object.assign(it, patch); renderPicks(); renderStatus(); renderManage(); }
+    catch (e) { say(problem(e), true); renderManage(); }
+  }
+  $('#manage').addEventListener('change', e => {
+    const row = e.target.closest('.mrow'); if (!row) return;
+    const id = row.dataset.id, it = itemById(id);
+    if (e.target.matches('[data-name]')) {
+      const name = e.target.value.trim();
+      if (!name) { e.target.value = it.name; return; }
+      if (name !== it.name) saveItem(id, { name });
+    } else if (e.target.matches('[data-base]')) {
+      const price = Number(e.target.value);
+      if (e.target.value === '' || !(price >= 0)) { e.target.value = it.price; return; }
+      if (price !== it.price) saveItem(id, { price });
+    } else if (e.target.matches('[data-every]')) saveItem(id, { everyday: e.target.checked });
+  });
+  $('#manage').addEventListener('click', e => {
+    const row = e.target.closest('.mrow'); if (!row) return;
+    if (e.target.closest('[data-hide]')) saveItem(row.dataset.id, { active: false });
+    else if (e.target.closest('[data-show]')) saveItem(row.dataset.id, { active: true });
+  });
+
+  // ---------- start ----------
+  function start() {
+    if (!cfg || !FB) { gate('The menu planner is not set up yet.'); return; }
+    try { const app = FB.initializeApp(cfg); auth = FB.getAuth(app); db = FB.getFirestore(app); } catch (e) { gate('Could not start. Please reload the page.'); return; }
+    wireLogin();
+    FB.onAuthStateChanged(auth, user => { if (user) enter(); else gate('', { login: true }); });
+  }
+  start();
+})();
