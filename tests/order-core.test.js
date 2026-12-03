@@ -211,3 +211,58 @@ test('a new item gets the next sort number and a safe id', () => {
   assert.equal(Core.nextSort([]), 10);
   assert.match(Core.makeItemId(1764740000000, () => 'ab12cd'), /^item-1764740000000-ab12cd$/);
 });
+
+// ---------- best sellers ----------
+const NOW = at(2026, 12, 3, 10);
+const dayAgo = n => NOW - n * 24 * 3600 * 1000;
+const ord = (daysBack, ...items) => ({ created: dayAgo(daysBack), items: items.map(([name, qty]) => ({ name, qty, price: 10 })) });
+
+test('best sellers are the most ordered items of the last 60 days, at most three, each with at least five sold', () => {
+  const orders = [
+    ord(1, ['Chicken Mayo Sandwich', 4], ['Custard Caramel', 2]),
+    ord(2, ['Chicken Mayo Sandwich', 3], ['Chicken Croquette', 6]),
+    ord(3, ['Chicken Junglee Sandwich', 5], ['Meat Loaf Sandwich', 1]),
+    ord(4, ['Chicken Ham n Cheese Sandwich', 5]),
+    ord(5, ['Custard Caramel', 3])
+  ];
+  // Mayo 7, Croquette 6, Junglee 5, Ham 5, Custard 5: only the top three
+  assert.deepEqual(Core.bestSellers(orders, NOW), ['Chicken Mayo Sandwich', 'Chicken Croquette', 'Chicken Ham n Cheese Sandwich']);
+  assert.equal(Core.BEST_SELLER_COUNT, 3); assert.equal(Core.BEST_SELLER_MIN_QTY, 5); assert.equal(Core.BEST_SELLER_DAYS, 60);
+});
+
+test('ties are broken by name, so the answer never changes between runs', () => {
+  const orders = [ord(1, ['Zebra Cake', 5], ['Apple Pie', 5], ['Mango Roll', 5], ['Banana Bread', 5])];
+  assert.deepEqual(Core.bestSellers(orders, NOW), ['Apple Pie', 'Banana Bread', 'Mango Roll']);
+});
+
+test('old orders do not count, and an item needs five sold in the window', () => {
+  const orders = [ord(61, ['Old Favourite', 50]), ord(59, ['Fresh Item', 5]), ord(2, ['Slow Item', 4])];
+  assert.deepEqual(Core.bestSellers(orders, NOW), ['Fresh Item']);
+  assert.deepEqual(Core.bestSellers([], NOW), []);
+  assert.deepEqual(Core.bestSellers([ord(1, ['Tiny', 1])], NOW), []);                    // a quiet shop has no best sellers yet
+});
+
+test('names are matched without caring about capitals or spaces, and the newest spelling is kept', () => {
+  const orders = [ord(5, ['chicken croquette ', 3]), ord(3, ['Chicken Croquette', 2]), ord(1, [' CHICKEN CROQUETTE', 1])];
+  assert.deepEqual(Core.bestSellers(orders, NOW), [' CHICKEN CROQUETTE'.trim()]);
+});
+
+test('broken orders are ignored', () => {
+  const orders = [{ created: dayAgo(1) }, { created: dayAgo(1), items: null }, ord(1, ['Good Item', 5]),
+    { created: dayAgo(1), items: [{ name: '', qty: 9 }, { name: 'No Qty' }, { name: 'Bad Qty', qty: 'lots' }, { qty: 4 }] }, { items: [{ name: 'No Date', qty: 9 }] }];
+  assert.deepEqual(Core.bestSellers(orders, NOW), ['Good Item']);
+});
+
+test('an item is tagged when its name is on the list, whatever the capitals', () => {
+  const set = Core.bestSellerSet(['Chicken Croquette ', 'Custard Caramel']);
+  assert.equal(set.has(Core.nameKey('chicken croquette')), true);
+  assert.equal(set.has(Core.nameKey('CUSTARD CARAMEL')), true);
+  assert.equal(set.has(Core.nameKey('Meat Loaf Sandwich')), false);
+  assert.equal(Core.bestSellerSet(undefined).size, 0);
+});
+
+test('the list is only rewritten when it really changed', () => {
+  assert.equal(Core.sameNames(['A b', 'C'], ['a B', 'c']), true);
+  assert.equal(Core.sameNames(['A'], ['A', 'B']), false);
+  assert.equal(Core.sameNames([], undefined), true);
+});

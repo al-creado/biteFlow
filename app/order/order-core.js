@@ -140,7 +140,37 @@
   const nextSort = items => items.reduce((m, i) => Math.max(m, Number(i.sort) || 0), 0) + 10;
   const makeItemId = (nowMs, rnd) => { const r = (rnd || Math.random)(); return 'item-' + nowMs + '-' + (typeof r === 'number' ? r.toString(36).slice(2, 8) : String(r)); };
 
+  // ---------- best sellers ----------
+  // Customers cannot read orders, so the owner page works the list out and publishes just the names.
+  const BEST_SELLER_COUNT = 3, BEST_SELLER_MIN_QTY = 5, BEST_SELLER_DAYS = 60;
+  const nameKey = n => String(n || '').trim().toLowerCase();
+  function bestSellers(orders, nowMs, opts) {
+    const o = Object.assign({ count: BEST_SELLER_COUNT, minQty: BEST_SELLER_MIN_QTY, days: BEST_SELLER_DAYS }, opts || {});
+    const since = nowMs - o.days * 24 * 3600 * 1000;
+    const tally = new Map();
+    (orders || []).forEach(order => {
+      const created = Number(order && order.created);
+      if (!(created >= since) || !Array.isArray(order.items)) return;          // too old, undated, or no items
+      order.items.forEach(i => {
+        const key = nameKey(i && i.name), qty = Number(i && i.qty);
+        if (!key || !(qty > 0)) return;
+        const t = tally.get(key) || { key, qty: 0, name: '', at: -1 };
+        t.qty += qty;
+        if (created >= t.at) { t.at = created; t.name = String(i.name).trim(); }   // keep the newest spelling
+        tally.set(key, t);
+      });
+    });
+    return [...tally.values()].filter(t => t.qty >= o.minQty)
+      .sort((a, b) => b.qty - a.qty || a.key.localeCompare(b.key)).slice(0, o.count).map(t => t.name);
+  }
+  const bestSellerSet = names => new Set((names || []).map(nameKey));
+  function sameNames(a, b) {
+    const x = bestSellerSet(a), y = bestSellerSet(b);
+    return x.size === y.size && [...x].every(k => y.has(k));
+  }
+
   return {
+    BEST_SELLER_COUNT, BEST_SELLER_MIN_QTY, BEST_SELLER_DAYS, nameKey, bestSellers, bestSellerSet, sameNames,
     SEED_ITEMS, defaultPicks, picksFromDay, pickerItems, buildDay, dayStatus, nextSort, makeItemId,
     WHATSAPP_NUMBER, SHOP_PHONES, DEFAULT_CUTOFF,
     dateKey, addDays, dayTabs, dayLabel, shortDayLabel, formatTime, cutoffLabel, cutoffMs, isOpen, startDay, weekFor,

@@ -11,6 +11,7 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
   const server = module.exports.createFakeServer(); const client = server.createClient();
   window.__server = server; window.__client = client; window.__setDocCalls = []; window.__mode = window.__mode || 'ok';
   (window.__seed || []).forEach(([k, v]) => server.data.set(k, v));
+  client.deny = path => !!window.__denyPath && path === window.__denyPath;
   window.FB = Object.assign({}, client.fb, {
     initializeApp: () => ({}), getFirestore: () => client.db,
     setDoc: (ref, data) => {
@@ -39,7 +40,7 @@ const SEED = [
 (async () => {
   const b = await chromium.launch();
   const errs = [];
-  const open = async ({ time = new Date(2026, 11, 3, 8, 0), seed = SEED, mode = 'ok', width = 390, config = CONFIG } = {}) => {
+  const open = async ({ time = new Date(2026, 11, 3, 8, 0), seed = SEED, mode = 'ok', width = 390, config = CONFIG, denyPath = '' } = {}) => {
     const srv = await serve({ 'firebase-config.js': config, 'vendor/firebase.js': STUB });
     const ctx = await b.newContext({ viewport: { width, height: 800 } });
     const p = await ctx.newPage();
@@ -48,7 +49,7 @@ const SEED = [
     // a 204 answer means "stay on this page", so the test can look at the page after the tap
     await p.route('https://wa.me/**', r => { wa.push(r.request().url()); r.fulfill({ status: 204 }); });
     await p.exposeFunction('__record', (path, data) => { saved.push({ path, data }); });
-    await p.addInitScript(([s, m]) => { window.__seed = s; window.__mode = m; }, [seed, mode]);
+    await p.addInitScript(([s, m, d]) => { window.__seed = s; window.__mode = m; window.__denyPath = d; }, [seed, mode, denyPath]);
     await p.clock.setFixedTime(time);
     await p.goto(srv.url + 'order/');
     await p.waitForSelector('#everydayWrap:not([hidden]), #problem:not([hidden])');
@@ -192,6 +193,44 @@ const SEED = [
   assert.equal(await p.locator('#problem').isVisible(), true);
   assert.equal(await text(p, '#phone1'), '98199 02286'); assert.equal(await text(p, '#phone2'), '99201 02286');
   assert.equal(await p.getAttribute('#phone1', 'href'), 'tel:+919819902286');
+  await srv.close();
+
+  // 11. best sellers: a ribbon on the corner of the item's tile, on posted days and on the every-day fallback
+  const BEST = ['siteDays/best-sellers', { published: true, kind: 'bestSellers', names: ['Chicken Mayo Sandwich', 'chicken croquette'], windowDays: 60, updatedAt: 1 }];
+  ({ p, srv } = await open({ seed: SEED.concat([BEST]) }));
+  assert.equal(await p.locator('.item .tile .ribbon').count(), 2);          // the ribbon is on the tile's corner
+  assert.equal(await p.locator('.best').count(), 0);                         // no separate tag beside the name
+  const rib = p.locator('#specialList .item', { hasText: 'Chicken Croquette' }).locator('.tile .ribbon');
+  assert.equal(await rib.getAttribute('aria-label'), 'Best seller');
+  assert.equal(await rib.getAttribute('role'), 'img');
+  const tileB = await p.locator('#specialList .item', { hasText: 'Chicken Croquette' }).locator('.tile').boundingBox(), ribB = await rib.boundingBox();
+  const cx = ribB.x + ribB.width / 2, cy = ribB.y + ribB.height / 2;                                  // the ribbon is rotated, so look at its middle
+  assert.ok(cx > tileB.x && cy > tileB.y && cx < tileB.x + tileB.width / 2 && cy < tileB.y + tileB.height / 2, 'ribbon sits on the top-left corner');
+  assert.equal(await p.locator('#specialList .item', { hasText: 'Chicken Croquette' }).locator('.tile').evaluate(el => getComputedStyle(el).overflow), 'hidden');   // the tile clips it to its corner
+  assert.equal(await p.locator('#everydayList .item', { hasText: 'Chicken Mayo Sandwich' }).locator('.ribbon').count(), 1);
+  assert.equal(await p.locator('#specialList .item', { hasText: 'Custard Caramel' }).locator('.ribbon').count(), 0);
+  await p.click('#everydayList [data-add]');                                                           // ordering still works
+  assert.equal(await text(p, '#total'), '₹60');
+  await p.click('#days .day:nth-child(2)');                                                            // Friday is not posted: the fallback items carry the tag too
+  assert.equal(await p.locator('#everydayList .item', { hasText: 'Chicken Mayo Sandwich' }).locator('.ribbon').count(), 1);
+  assert.equal(await p.locator('#everydayList .item', { hasText: 'Chicken Junglee Sandwich' }).locator('.ribbon').count(), 0);
+  await srv.close();
+  ({ p, srv } = await open({ width: 360, seed: SEED.concat([BEST]) }));
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'the ribbon does not widen the page');
+  const addB = await p.locator('#everydayList [data-add]').boundingBox();
+  assert.ok(addB.height >= 44 && addB.width >= 44);
+  if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/customer-best.png' });
+  await srv.close();
+  // no list, an unreadable list, or an unpublished one: no tags and no problems
+  for (const seed of [SEED, SEED.concat([['siteDays/best-sellers', { published: false, names: ['Chicken Mayo Sandwich'] }]])]) {
+    ({ p, srv } = await open({ seed }));
+    assert.equal(await p.locator('.ribbon').count(), 0);
+    assert.equal(await p.locator('#everydayList .item').count(), 1);
+    await srv.close();
+  }
+  ({ p, srv } = await open({ seed: SEED.concat([BEST]), denyPath: 'siteDays/best-sellers' }));
+  assert.equal(await p.locator('.ribbon').count(), 0);
+  assert.equal(await p.locator('#everydayList .item').count(), 1);
   await srv.close();
 
   assert.deepEqual(errs, []);

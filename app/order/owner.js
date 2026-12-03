@@ -5,7 +5,8 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const WRITE_WAIT_MS = 10000;
-  const state = { items: [], days: {}, dayKey: '', picks: {}, cutoff: Core.DEFAULT_CUTOFF };
+  const state = { items: [], days: {}, dayKey: '', picks: {}, cutoff: Core.DEFAULT_CUTOFF, best: new Set() };
+  const STAR = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/></svg>';
   let db = null, auth = null, pendingMsg = '';
 
   const show = (el, on) => { el.hidden = !on; };
@@ -58,8 +59,28 @@
       gate('Could not load the menu list. Check your connection and try again.', { retry: true });
       return;
     }
+    state.best = Core.bestSellerSet((state.days['best-sellers'] || {}).names);
     show($('#gate'), false); show($('#app'), true);
     setDay(Core.addDays(today(), 1));                                // planning starts with tomorrow
+    refreshBestSellers();
+  }
+
+  // ---------- best sellers ----------
+  // Customers cannot read orders, so the list of best-selling names is worked out here and published
+  // as siteDays/best-sellers (names only, no sales figures). It is rewritten only when it changes.
+  async function refreshBestSellers() {
+    try {
+      const since = Date.now() - Core.BEST_SELLER_DAYS * 24 * 3600 * 1000;
+      const snap = await FB.getDocs(FB.query(FB.collection(db, 'orders'), FB.where('created', '>=', since)));
+      const names = Core.bestSellers(snap.docs.map(d => d.data()), Date.now());
+      const saved = state.days['best-sellers'];
+      state.best = Core.bestSellerSet(names); renderPicks();
+      if (!saved || saved.published !== true || !Core.sameNames(saved.names, names)) {
+        const list = { published: true, kind: 'bestSellers', names, windowDays: Core.BEST_SELLER_DAYS, updatedAt: Date.now() };
+        await withTimeout(FB.setDoc(FB.doc(db, 'siteDays', 'best-sellers'), list));
+        state.days['best-sellers'] = list;
+      }
+    } catch (e) { /* the tags are a bonus: keep the saved list and try again next time */ }
   }
 
   // ---------- the day being planned ----------
@@ -78,7 +99,7 @@
 
   function pickRow(it) {
     const p = state.picks[it.id], on = !!p;
-    return `<li class="pick${on ? ' on' : ''}" data-id="${esc(it.id)}"><label class="chk"><input type="checkbox" data-on${on ? ' checked' : ''}><span class="nm">${esc(it.name)}${it.active ? '' : ' <small>(hidden)</small>'}</span><small class="base">${Core.money(it.price)}</small></label>`
+    return `<li class="pick${on ? ' on' : ''}" data-id="${esc(it.id)}"><label class="chk"><input type="checkbox" data-on${on ? ' checked' : ''}><span class="nm">${esc(it.name)}${it.active ? '' : ' <small>(hidden)</small>'}${state.best.has(Core.nameKey(it.name)) ? ' <span class="best">' + STAR + 'Best seller</span>' : ''}</span><small class="base">${Core.money(it.price)}</small></label>`
       + `<div class="opts"${on ? '' : ' hidden'}><label>₹ <input type="number" min="0" step="any" data-price value="${p ? p.price : it.price}" aria-label="Price of ${esc(it.name)} on this day"></label><label><input type="checkbox" data-sold${p && p.soldOut ? ' checked' : ''}> Sold out</label></div></li>`;
   }
   function renderPicks() {

@@ -16,6 +16,7 @@
     days: {},            // date key -> { published, cutoff, items } or null when nothing is posted
     everyday: null,      // every-day items from the owner's list, used when a day is not posted
     everydayFailed: false,
+    best: new Set(),     // names of the best sellers (the owner page publishes them)
     cart: {},            // date key -> { itemId: qty }
     loaded: false, sending: false, waLink: ''
   };
@@ -27,6 +28,13 @@
       const snap = await FB.getDoc(FB.doc(db, 'siteDays', key));
       return snap.exists() ? snap.data() : null;
     } catch (e) { return null; }                 // denied and missing both mean "not posted yet"
+  }
+  async function loadBest() {
+    try {
+      const snap = await FB.getDoc(FB.doc(db, 'siteDays', 'best-sellers'));
+      const d = snap.exists() ? snap.data() : null;
+      return d && d.published === true && Array.isArray(d.names) ? Core.bestSellerSet(d.names.slice(0, 10)) : new Set();
+    } catch (e) { return new Set(); }              // no list yet, or not readable: simply no tags
   }
   async function loadEveryday() {
     try {
@@ -63,6 +71,7 @@
       return `<button class="day" type="button" data-day="${k}" aria-pressed="${k === state.dayKey}"><small>${esc(label)}</small><b>${esc(date)}</b></button>`;
     }).join('');
   }
+  const ribbon = it => (state.best.has(Core.nameKey(it.name)) ? '<span class="ribbon" role="img" aria-label="Best seller">Best</span>' : '');
   function itemRow(it, key, open) {
     const qty = cartOf(key)[it.id] || 0;
     let ctl;
@@ -70,7 +79,7 @@
     else if (!open) ctl = '<button class="add" type="button" disabled>Add</button>';
     else if (!qty) ctl = `<button class="add" type="button" data-add="${esc(it.id)}" aria-label="Add ${esc(it.name)}">Add</button>`;
     else ctl = `<button class="step" type="button" data-dec="${esc(it.id)}" aria-label="One less ${esc(it.name)}">${MINUS}</button><span class="qty" aria-live="polite">${qty}</span><button class="step" type="button" data-inc="${esc(it.id)}" aria-label="One more ${esc(it.name)}">${PLUS}</button>`;
-    return `<li class="item"><span class="tile">${BOW}</span><span class="info"><span class="nm">${esc(it.name)}</span><span class="pr">${Core.money(it.price)}</span></span><span class="ctl">${ctl}</span></li>`;
+    return `<li class="item"><span class="tile">${BOW}${ribbon(it)}</span><span class="info"><span class="nm">${esc(it.name)}</span><span class="pr">${Core.money(it.price)}</span></span><span class="ctl">${ctl}</span></li>`;
   }
   function renderMenu() {
     const key = state.dayKey, open = isOpenNow(key), m = menuOf(key), today = state.keys[0];
@@ -184,8 +193,9 @@
       try { db = FB.getFirestore(FB.initializeApp(cfg)); } catch (e) { db = null; }
     }
     if (db) {
-      const docs = await Promise.all(state.keys.map(loadDay));
+      const [docs, best] = await Promise.all([Promise.all(state.keys.map(loadDay)), loadBest()]);
       state.keys.forEach((k, i) => { state.days[k] = docs[i]; });
+      state.best = best;
       if (state.keys.some(k => !isPosted(k))) state.everyday = await loadEveryday();
     } else {
       state.everydayFailed = true; state.everyday = [];

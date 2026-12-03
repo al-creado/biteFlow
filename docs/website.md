@@ -15,12 +15,22 @@ Two pages that share biteFlow's Firebase project (`bite-flow`), sign-in and free
 5. In biteFlow the order shows in the **New** column with a **Website** chip and the label "New" until any signed-in biteFlow device is open and synced; it then gets its real number from its weekend's counter, like every other order. The day and phone number are in the order's notes.
 6. An order for Thursday 3 Dec lands in the weekend of Sunday 6 Dec (`week` is the Sunday that ends its Monday-Sunday week). That is intended.
 
+## Best sellers
+
+Items that are ordered the most get a **BEST** ribbon on the corner of their tile on the customer page, and a small "Best seller" tag in the owner's picker.
+
+- **What counts:** total quantity per item over the last 60 days, from every order (biteFlow and website). The top three items with at least five sold are best sellers. Names are matched without caring about capitals or spaces, so renaming an item starts it again from zero.
+- **Who works it out:** customers cannot read orders, so the owner page does it each time it is opened and publishes the names as `siteDays/best-sellers` (`published: true`, `names`, `windowDays`, `updatedAt`; names only, no sales figures). It is rewritten only when the list changes. This document lives in the same collection as the daily menus but is not a menu day, and it needs no change to the security rules.
+- **Keeping it fresh:** the list updates when the owner page is opened, so open it now and then (publishing a menu does this too).
+- **If it cannot be worked out or read:** the page keeps the last saved list, or shows no ribbons. Nothing else is affected.
+- The numbers are `BEST_SELLER_COUNT`, `BEST_SELLER_MIN_QTY` and `BEST_SELLER_DAYS` in `app/order/order-core.js`.
+
 ## Data
 
 | Collection | Who can read | Who can write |
 |---|---|---|
 | `siteItems/{id}` (`name`, `price`, `everyday`, `active`, `sort`) | anyone | owner |
-| `siteDays/{YYYY-MM-DD}` (`published`, `cutoff`, `items[]`, `updatedAt`) | anyone, one published day at a time (`get` only) | owner |
+| `siteDays/{YYYY-MM-DD}` (`published`, `cutoff`, `items[]`, `updatedAt`) and `siteDays/best-sellers` | anyone, one published document at a time (`get` only) | owner |
 | `orders/{id}` | owner | owner; anyone may **create** one order of exactly the website shape |
 
 A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'website'`, `created`, `forDate`, `week`, `name`, `phone`, optional `notes`, and `items: [{name, qty, price}]`. The rules in `firestore.rules` check this shape, the sizes, and that `created` is within ten minutes of the server clock.

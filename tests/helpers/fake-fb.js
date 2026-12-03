@@ -96,7 +96,9 @@ function createFakeServer() {
             if (client.deny && client.deny(ref.path, 'list')) { const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; throw e; }
             const prefix = ref.path + '/';
             const docs = [...view()].filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
-              .filter(([, val]) => filters.every(f => f.op === '==' && val[f.field] === f.value))
+              .filter(([, val]) => filters.every(f => ({
+                '==': val[f.field] === f.value, '>=': val[f.field] >= f.value, '>': val[f.field] > f.value,
+                '<=': val[f.field] <= f.value, '<': val[f.field] < f.value }[f.op])))
               .map(([k, val]) => ({ id: k.slice(prefix.length), data: () => clone(val) }));
             return { docs, size: docs.length, empty: docs.length === 0 };
           },
