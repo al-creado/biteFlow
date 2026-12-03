@@ -62,3 +62,19 @@ legend{font-weight:600;font-size:14px;color:var(--muted);padding:0;margin-bottom
   .mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .mrow [data-name]{grid-column:1 / -1}
 }
+
+/* account row: customer page link and Sign out, always side by side above the day navigation */
+.toolbar{display:flex;justify-content:flex-end;gap:10px;flex-wrap:nowrap}
+.linkbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
+.linkbtn svg{width:18px;height:18px;flex:none}
+.linkbtn:hover,.ghost:hover{background:#fff}
+@media(max-width:560px){
+  .toolbar > *{flex:1 1 0;min-width:0;padding-left:10px;padding-right:10px}
+}
+
+.linkbtn,.toolbar .ghost{white-space:nowrap}
+.lbl-short{display:none}
+@media(max-width:560px){
+  .lbl-long{display:none}.lbl-short{display:inline}
+  .toolbar > .linkbtn{flex:1.5 1 0}
+}
