@@ -1,6 +1,7 @@
 /* Amylicious owner page: choose each day's menu from the item list and publish it to the website. */
 (function () {
   'use strict';
+  if (/[?&]embed=1/.test(location.search)) document.body.classList.add('embed');   // shown inside biteFlow: no banner, no stripes
   const V = window.Validate;
   const Core = window.OrderCore, FB = window.FB, cfg = window.FIREBASE_CONFIG, Auth = window.Auth;
   const $ = (s, r) => (r || document).querySelector(s);

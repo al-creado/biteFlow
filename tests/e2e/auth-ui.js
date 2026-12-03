@@ -56,7 +56,7 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
   await p.waitForFunction(() => document.querySelector('#syncPill .pill-t').textContent === 'Synced');
 
   // 3. an order made while signed in lands in the (fake) cloud and survives sign-out / sign-in
-  await p.evaluate(() => window.__client.fb.setDoc(window.__client.fb.doc(null, 'products', 'p1'), { name: 'Croquette', price: 100, c: 0 }));
+  await p.evaluate(() => window.__client.fb.setDoc(window.__client.fb.doc(null, 'siteItems', 'p1'), { name: 'Croquette', price: 100, everyday: true, active: true, sort: 10 }));
   await p.click('#newBtn'); await p.click('#lines .line .dd-btn'); await p.click('.dd-list:not([hidden]) li:nth-child(1)');
   await p.click('#dlg button[type=submit]');
   await p.waitForSelector('.col[data-status=new] .card');

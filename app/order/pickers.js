@@ -84,6 +84,8 @@
       },
       open() {                                                  // draw it, show it, then move the focus into it
         closeAny(false);
+        const host = button.closest('dialog') || document.body;      // inside a modal window it has to live in that window to be seen
+        if (pop.parentNode !== host) host.appendChild(pop);
         const focusSel = onOpen();
         place(pop, button); button.setAttribute('aria-expanded', 'true'); openPop = handle;
         const el = focusSel && pop.querySelector(focusSel); if (el) el.focus();

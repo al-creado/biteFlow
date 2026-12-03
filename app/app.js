@@ -64,7 +64,7 @@ function makeDropdown(options, value, onChange) {
   function paint() {
     label.textContent = current || 'Select product';
     label.classList.toggle('ph', !current);
-    list.innerHTML = options.length ? options.map((o, i) => `<li role="option" data-i="${i}" aria-selected="${o.name === current}" class="${o.name === current ? 'sel' : ''}"><span class="dd-name"><i class="dot" style="background:${colorOf(o.name, o.c)[1]}"></i>${esc(o.name)}</span><span class="dd-price">${o.price ? money(o.price) : ''}</span></li>`).join('') : '<li class="dd-empty">No products yet</li>';
+    list.innerHTML = options.length ? options.map((o, i) => `<li role="option" data-i="${i}" aria-selected="${o.name === current}" class="${o.name === current ? 'sel' : ''}"><span class="dd-name"><i class="dot" style="background:${colorOf(o.name, o.c)[1]}"></i><span class="dd-txt">${esc(o.name)}${o.soldOut ? ' <em class="dd-tag">sold out</em>' : o.onMenu === false ? ' <em class="dd-tag">not on menu</em>' : ''}</span></span><span class="dd-price">${o.price ? money(o.price) : ''}</span></li>`).join('') : '<li class="dd-empty">No products yet</li>';
   }
   function setActive(i) {
     active = Math.max(0, Math.min(options.length - 1, i));
@@ -116,11 +116,20 @@ function updateTotal() {
   });
   $('#dtotal').textContent = money(total);
 }
+const isCloud = () => !!store && store.kind === 'cloud';
+let dlgDay = '';
+// what can be picked on an order line: the day's menu when signed in, this weekend's products when local
+function lineOptions(chosen, chosenPrice, chosenC) {
+  const options = isCloud() && dlgDay
+    ? Store.menuFor(state.siteItems || [], state.siteDays || {}, dlgDay).options.map(o => ({ name: o.name, price: o.price, c: o.c, onMenu: o.onMenu, soldOut: o.soldOut }))
+    : state.products.map(p => ({ name: p.name, price: p.price, c: p.c }));
+  if (chosen && !options.some(o => o.name === chosen)) options.push({ name: chosen, price: chosenPrice || 0, c: chosenC });
+  return options;
+}
 function addLine(item) {
-  const options = state.products.map(p => ({ name: p.name, price: p.price, c: p.c }));
-  if (item.name && !options.some(o => o.name === item.name)) options.push({ name: item.name, price: item.price || 0, c: item.c });
+  const options = lineOptions(item.name, item.price, item.c);
   const row = document.createElement('div');
-  row.className = 'line';
+  row.className = 'line'; row._opts = options;
   row.dataset.name = item.name || '';
   const cOf = n => (Number.isInteger(menuColour(n)) ? menuColour(n) : '');
   row.dataset.c = Number.isInteger(item.c) ? item.c : cOf(item.name);
@@ -130,7 +139,7 @@ function addLine(item) {
     const o = options.find(x => x.name === v);
     row.dataset.c = options.find(x => x.name === v) && Number.isInteger(options.find(x => x.name === v).c) ? options.find(x => x.name === v).c : '';
     row.style.cssText = colorStyle(v, row.dataset.c === '' ? undefined : Number(row.dataset.c));
-    row.dataset.name = v; row.dataset.price = state.products.some(p => p.name === v) ? productPrice(v) : (o ? o.price : 0);
+    row.dataset.name = v; row.dataset.price = o ? o.price : 0;
     updateTotal();
   });
   row.appendChild(dd.root);
@@ -171,8 +180,25 @@ function renderProducts() {
     <button data-add="${esc(h.id)}">Add</button>
     <button class="icon-btn" data-forget="${esc(h.id)}" title="Remove from previous menu" aria-label="Remove ${esc(h.name)} from previous menu">${ic('x')}</button></li>`).join('');
 }
-$('#prodBtn').onclick = () => { renderProducts(); pdlg.showModal(); $('#pName').focus(); };
+const pldlg = $('#pldlg');
+$('#prodBtn').onclick = () => {
+  if (isCloud()) {                                            // signed in: the same planner the website uses, right here
+    const f = $('#plFrame'); if (!f.getAttribute('src')) f.setAttribute('src', 'order/owner.html?embed=1');
+    pldlg.showModal(); return;
+  }
+  renderProducts(); pdlg.showModal(); $('#pName').focus();
+};
+$('#plClose').onclick = () => pldlg.close();
 $('#pClose').onclick = () => pdlg.close();
+const dayPicker = Pickers.createDatePicker({ button: $('#fDay'), label: 'For day', onChange: key => setDlgDay(key) });
+function setDlgDay(key) {
+  dlgDay = key; dayPicker.setValue(key);
+  document.querySelectorAll('#lines .line').forEach(l => {          // refresh each line's choices; what is already picked stays
+    const keep = l.dataset.name, fresh = lineOptions(keep, Number(l.dataset.price) || 0, l.dataset.c === '' ? undefined : Number(l.dataset.c));
+    l._opts.splice(0, l._opts.length, ...fresh);
+  });
+}
+const dateKeyOf = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 // text boxes: cleaned while typing, with a message when something is missing
 V.bind($('#fName'), { clean: raw => V.cleanText(raw, V.MAX_NAME) });
 V.bind($('#fNotes'), { clean: raw => V.cleanText(raw, V.MAX_NOTE) });
@@ -269,6 +295,10 @@ function weekNeighbour(dir) {
   return state.week === state.currentWeek ? Store.addWeeks(state.currentWeek, 1) : null;
 }
 function renderWeek() {
+  const cloud = isCloud();
+  $('#menuBar').hidden = cloud;
+  $('#prodBtn .lbl-long').textContent = cloud ? 'Daily menu' : 'Menu for this weekend';
+  $('#prodBtn .lbl-short').textContent = cloud ? 'Daily menu' : 'Menu';
   if (!state.week) return;
   const w = state.week, sum = state.weeks.find(x => x.key === w) || { orders: 0, total: 0 };
   $('#wkSmall').textContent = relWeek(w);
@@ -327,11 +357,20 @@ function card(o) {
 function openDlg(o) {
   editingId = o ? o.id : null;
   $('#dlgTitle').textContent = o ? `Edit order #${o.num}` : 'New order';
+  const cloud = isCloud();
   $('#dlgWeek').textContent = 'For ' + Store.weekLabel(o ? (o.week || state.week) : state.week);
+  $('#dlgWeek').hidden = cloud; $('#dayField').hidden = !cloud;
+  dlgDay = '';
+  if (cloud) {                                                     // an order is for a day; today when it falls in the weekend being viewed
+    dlgDay = o ? (o.forDate || dateKeyOf(o.created)) : (Store.weekKeyOf(Date.now()) === state.week ? dateKeyOf(Date.now()) : state.week);
+    dayPicker.setValue(dlgDay); $('#fDay').disabled = !!o;
+  }
   $('#fName').value = o ? o.name : '';
   $('#lines').innerHTML = '';
   (o ? o.items : [{ name: '', qty: 1 }]).forEach(addLine);
-  $('#noProd').hidden = state.products.length > 0 || !!(o && o.items.length);
+  const noItems = cloud ? !(state.siteItems || []).some(i => i.active !== false) : state.products.length === 0;
+  $('#noProd').textContent = cloud ? 'No items yet. Close this and tap Daily menu to add items.' : 'This weekend has no menu yet. Close this and tap Menu for this weekend to add items.';
+  $('#noProd').hidden = !noItems || !!(o && o.items.length);
   $('#fNotes').value = o ? o.notes : '';
   $('#delBtn').style.display = o ? '' : 'none';
   dlg.showModal();
@@ -342,7 +381,12 @@ form.addEventListener('submit', e => {
   })).filter(i => i.name);
   if (!items.length) { e.preventDefault(); notify('Add at least one product with a quantity.'); return; }
   const data = { name: titleCase($('#fName').value.trim()), items, notes: $('#fNotes').value.trim() };
-  if (editingId) store.updateOrder(editingId, data); else store.addOrder(data);
+  if (editingId) store.updateOrder(editingId, data);
+  else if (isCloud() && dlgDay) {
+    store.addOrder({ ...data, forDate: dlgDay });
+    const wk = Store.weekKeyOf(new Date(+dlgDay.slice(0, 4), +dlgDay.slice(5, 7) - 1, +dlgDay.slice(8, 10), 12).getTime());
+    if (wk !== state.week) store.setWeek(wk);                       // show the weekend the order went into
+  } else store.addOrder(data);
 });
 $('#cancelBtn').onclick = () => dlg.close();
 dlg.addEventListener('cancel', e => { if (openDD) e.preventDefault(); });

@@ -191,33 +191,12 @@ test('cloud subscribe reports status offline then synced, and syncing while writ
   assert.ok(seen.includes('offline') && seen.includes('synced'));
 });
 
-test('cloud removeProduct leaves old orders readable', async () => {
-  const server = createFakeServer();
-  const A = cloud(server); await tick();
-  const p = await A.store.upsertProduct({ name: 'Croquette', price: 100 });
-  await A.store.addOrder({ name: 'A', items: [item('Croquette', 2, 100)], notes: '' });
-  await A.store.removeProduct(p.id); await tick();
-  assert.equal(A.snap().products.length, 0);
-  assert.deepEqual(A.snap().orders[0].items, [item('Croquette', 2, 100)]);
-});
-
-test('cloud products get distinct colours and case-insensitive upsert', async () => {
-  const server = createFakeServer();
-  const A = cloud(server); await tick();
-  await A.store.seedProducts(SEED); await tick();
-  await A.store.upsertProduct({ name: 'CROQUETTE', price: 150 }); await tick();
-  const ps = A.snap().products;
-  assert.equal(ps.length, 2);
-  assert.equal(ps.find(p => p.name === 'Croquette').price, 150);
-  assert.equal(new Set(ps.map(p => p.c)).size, 2);
-});
-
 test('cloud store reports snapshot errors through onError', async () => {
   const server = createFakeServer(); const client = server.createClient(); const errs = [];
   Store.createCloudStore({ fb: client.fb, db: client.db, now: () => FIXED, onError: e => errs.push(e.code) });
   await tick();
   client.failSnapshots({ code: 'permission-denied' });
-  assert.deepEqual(errs, ['permission-denied', 'permission-denied', 'permission-denied']);
+  assert.equal(errs.length, 5); assert.ok(errs.every(c => c === 'permission-denied'));
 });
 
 // ---------- importing a device's old local data ----------
@@ -250,14 +229,18 @@ test('import into a cloud that already has orders renumbers the imported ones fr
   assert.ok(server.get('meta/counter-' + WEEK).next >= 5);
 });
 
-test('import merges products by name case-insensitively without duplicates', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  await A.store.upsertProduct({ name: 'SANDWICH', price: 0 }); await tick();
-  const r = await A.store.importLegacy(legacyData()); await tick();
+test('import adds the device\'s products to the shared item list, merged by name without caring about capitals', async () => {
+  const server = createFakeServer();
+  server.data.set('siteItems/sx', { name: 'SANDWICH', price: 0, everyday: true, active: true, sort: 10 });
+  const A = cloud(server); await tick(10);
+  const r = await A.store.importLegacy(legacyData()); await tick(10);
+  assert.equal(r.products, 1);                                                          // Croquette is new, sandwich was already there
+  assert.deepEqual(A.snap().products.map(p => [p.name, p.price]), [['SANDWICH', 75], ['Croquette', 100]]);   // the empty price was filled in
   assert.equal(A.snap().products.length, 2);
-  assert.equal(r.products, 1);
-  assert.equal(A.snap().products.find(p => p.name === 'SANDWICH').price, 75);   // empty price filled from the device
+  const added = server.get('siteItems/bf-croquette');
+  assert.deepEqual([added.name, added.price, added.everyday, added.active], ['Croquette', 100, false, true]);
 });
+
 
 test('importing the same legacy data twice, or from two devices, does not duplicate orders', async () => {
   const server = createFakeServer(); const A = cloud(server), B = cloud(server); await tick();
@@ -266,7 +249,7 @@ test('importing the same legacy data twice, or from two devices, does not duplic
   await B.store.importLegacy(legacyData()); await tick();
   assert.deepEqual(again, { orders: 0, products: 0 });
   assert.equal(server.count('orders'), 2);
-  assert.equal(server.count('products'), 2);
+  assert.equal(server.count('siteItems'), 2);
 });
 
 test('cloud addOrder returns at once and shows the order even when transactions never finish', async () => {
@@ -311,7 +294,7 @@ test('cloud store restart() listens again after a snapshot error', async () => {
   assert.equal(l.get().orders.length, 0);              // listener is dead, board is stale
   store.restart(); await tick();
   assert.equal(l.get().orders.length, 1);
-  assert.deepEqual(errs, ['resource-exhausted', 'resource-exhausted', 'resource-exhausted']);
+  assert.equal(errs.length, 5); assert.ok(errs.every(c => c === 'resource-exhausted'));
 });
 
 test('imported orders get readable ids built from the device id and creation time (no hash collisions)', async () => {
@@ -375,70 +358,6 @@ test('local store builds the previous menu for products saved before this featur
   const s = mk({ 'biteflow.v1': JSON.stringify({ next: 1, orders: [], products: [{ id: 'p1', name: 'Old Item', price: 5, c: 2 }] }) });
   const l = last(); s.subscribe(l.cb);
   assert.deepEqual(l.get().history.map(h => [h.name, h.price, h.c]), [['Old Item', 5, 2]]);
-});
-
-test('cloud adding a product records it in the previous menu and removing it keeps the entry', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  const p = await A.store.upsertProduct({ name: 'Brownie', price: 60 }); await tick();
-  assert.deepEqual(server.get('meta/' + Store.historyId('Brownie')), { name: 'Brownie', price: 60, c: p.c });
-  await A.store.removeProduct(p.id); await tick();
-  assert.equal(onMenu(A.snap(), 'Brownie'), false);
-  assert.equal(inHistory(A.snap(), 'Brownie').price, 60);
-});
-
-test('cloud restoreProduct keeps the saved price and colour when the colour is free, else picks a unique one', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  const p = await A.store.upsertProduct({ name: 'Brownie', price: 60 }); await tick();
-  await A.store.removeProduct(p.id); await tick();
-  const back = await A.store.restoreProduct(inHistory(A.snap(), 'Brownie').id); await tick();
-  assert.equal(back.price, 60); assert.equal(back.c, p.c);
-  await A.store.removeProduct(back.id); await tick();
-  const cake = await A.store.upsertProduct({ name: 'Cake', price: 10 }); await tick();
-  assert.equal(cake.c, p.c);
-  await A.store.restoreProduct(inHistory(A.snap(), 'Brownie').id); await tick();
-  assert.equal(A.snap().products.length, 2);
-  assert.equal(new Set(A.snap().products.map(x => x.c)).size, 2);
-});
-
-test('cloud products saved before this feature are added to the previous menu once', async () => {
-  const server = createFakeServer();
-  server.data.set('products/a', { name: 'Alpha', price: 1, c: 0 });
-  server.data.set('products/b', { name: 'Beta', price: 2, c: 1 });
-  const A = cloud(server); await tick(10);
-  assert.deepEqual(A.snap().history.map(h => h.name).sort(), ['Alpha', 'Beta']);
-  const writes = server.log.filter(op => op.path.startsWith('meta/menu-')).length;
-  await tick(10);
-  assert.equal(server.log.filter(op => op.path.startsWith('meta/menu-')).length, writes);   // not rewritten on every snapshot
-  assert.equal(writes, 2);
-});
-
-test('cloud setProductPrice also updates the price in the previous menu', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  const p = await A.store.upsertProduct({ name: 'Brownie', price: 60 }); await tick();
-  await A.store.setProductPrice(p.id, 75); await tick();
-  assert.equal(inHistory(A.snap(), 'Brownie').price, 75);
-});
-
-test('cloud forgetHistory removes an entry that is off the menu but keeps one that is on it', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  const a = await A.store.upsertProduct({ name: 'Alpha', price: 1 });
-  const b = await A.store.upsertProduct({ name: 'Beta', price: 2 }); await tick();
-  await A.store.removeProduct(b.id); await tick();
-  await A.store.forgetHistory(inHistory(A.snap(), 'Beta').id);
-  await A.store.forgetHistory(inHistory(A.snap(), 'Alpha').id); await tick();
-  assert.equal(inHistory(A.snap(), 'Beta'), undefined);
-  assert.ok(inHistory(A.snap(), 'Alpha'));
-});
-
-test('cloud restoreAll restores only the products that are missing from the menu', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  const a = await A.store.upsertProduct({ name: 'Alpha', price: 1 });
-  const b = await A.store.upsertProduct({ name: 'Beta', price: 2 });
-  const c = await A.store.upsertProduct({ name: 'Gamma', price: 3 }); await tick();
-  await A.store.removeProduct(a.id); await A.store.removeProduct(c.id); await tick();
-  assert.equal(await A.store.restoreAll(), 2); await tick();
-  assert.deepEqual(A.snap().products.map(p => p.name).sort(), ['Alpha', 'Beta', 'Gamma']);
-  assert.equal(await A.store.restoreAll(), 0);
 });
 
 
@@ -554,30 +473,6 @@ test('cloud: orders without a weekend (saved before this feature) are placed by 
   assert.deepEqual(A.snap().orders.map(x => x.num), [7]);
 });
 
-test('cloud: products saved before weekends move into this weekend\'s menu once, and later weekends start empty', async () => {
-  const server = createFakeServer();
-  server.data.set('products/a', { name: 'Alpha', price: 1, c: 0 });
-  server.data.set('products/b', { name: 'Beta', price: 2, c: 1 });
-  const A = cloud(server); await tick(10);
-  assert.deepEqual(A.snap().products.map(p => p.name).sort(), ['Alpha', 'Beta']);
-  assert.equal(server.get('products/a').week, WEEK);
-  A.store.setWeek(NEXT); await tick();
-  assert.deepEqual(A.snap().products, []);
-  assert.deepEqual(A.snap().history.map(h => h.name).sort(), ['Alpha', 'Beta']);
-});
-
-test('cloud: copyPreviousMenu fills a new weekend from the latest earlier menu', async () => {
-  const server = createFakeServer(); const A = cloud(server); await tick();
-  const a = await A.store.upsertProduct({ name: 'Alpha', price: 10 });
-  await A.store.upsertProduct({ name: 'Beta', price: 20 }); await tick();
-  A.store.setWeek(NEXT); await tick();
-  assert.equal(A.snap().prevMenu.week, WEEK);
-  assert.equal(await A.store.copyPreviousMenu(), 2); await tick();
-  assert.deepEqual(A.snap().products.map(p => [p.name, p.price, p.week]).sort(), [['Alpha', 10, NEXT], ['Beta', 20, NEXT]]);
-  assert.equal(A.snap().products.find(p => p.name === 'Alpha').c, a.c);
-  assert.equal(await A.store.copyPreviousMenu(), 0);
-});
-
 test('cloud: a number picked offline uses the highest number of that weekend', async () => {
   const server = createFakeServer(); const A = cloud(server); await tick();
   await A.store.addOrder({ name: '1', items: [item()], notes: '' }); await tick(10);
@@ -620,32 +515,6 @@ test('local store adds products from past orders to the previous menu once, and 
   assert.deepEqual(l.get().history.map(h => h.name.toLowerCase()).sort(), ['croquette', 'samosa']);   // not brought back
 });
 
-test('cloud adds products from past orders to the previous menu once, and forgetting one sticks', async () => {
-  const server = createFakeServer();
-  pastOrders().forEach(o => { const { id, ...rest } = o; server.data.set('orders/' + id, rest); });
-  server.data.set('products/p1', { name: 'Croquette', price: 100, c: 0, week: WEEK });
-  const A = cloud(server); await tick(12);
-  assert.deepEqual(A.snap().history.map(h => h.name.toLowerCase()).sort(), ['croquette', 'puff', 'samosa']);
-  assert.ok(server.get('meta/backfill-orders-v1'));
-  const writes = () => server.log.filter(op => op.path.startsWith('meta/')).length;
-  const before = writes();
-  const B = cloud(server); await tick(12);                                      // another device: nothing more to write
-  assert.equal(writes(), before);
-  const puff = A.snap().history.find(h => h.name.toLowerCase() === 'puff');
-  await A.store.forgetHistory(puff.id); await tick(12);
-  const C = cloud(server); await tick(12);
-  assert.equal(C.snap().history.some(h => h.name.toLowerCase() === 'puff'), false);
-});
-
-test('cloud does not recover products from orders while offline (the orders it sees may be incomplete)', async () => {
-  const server = createFakeServer();
-  pastOrders().forEach(o => { const { id, ...rest } = o; server.data.set('orders/' + id, rest); });
-  const A = cloud(server, { online: false }); await tick(12);
-  assert.equal(server.get('meta/backfill-orders-v1'), undefined);
-  A.client.setOnline(true); await tick(12);
-  assert.ok(server.get('meta/backfill-orders-v1'));
-});
-
 // ---------- orders that arrive from the website ----------
 const websiteOrder = (week, name, over = {}) => ({
   status: 'new', provisional: true, num: 0, source: 'website', created: FIXED, forDate: week === WEEK ? '2026-12-03' : '2026-12-10', week,
@@ -675,4 +544,116 @@ test('a website order that arrives while biteFlow is open is numbered too, and t
   assert.equal(A.snap().orders[0].num, 1);
   await A.store.setStatus('web-late', 'ready'); await A.store.deleteOrder('web-late'); await tick();
   assert.equal(A.snap().orders.length, 0);
+});
+
+// ---------- the shared menu (siteItems + siteDays, the same data the website uses) ----------
+const SITE_ITEMS = [
+  { id: 'e2', name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 },
+  { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 },
+  { id: 's1', name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 110 },
+  { id: 's2', name: 'Custard Caramel', price: 50, everyday: false, active: true, sort: 130 },
+  { id: 'old', name: 'Retired Roll', price: 40, everyday: true, active: false, sort: 5 }
+];
+const DAY = '2026-12-03';
+const DAYS = { [DAY]: { published: true, cutoff: '09:00', items: [
+  { id: 's1', name: 'Chicken Croquette', price: 25, kind: 'special', soldOut: false },
+  { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, kind: 'everyday', soldOut: true }] } };
+
+test('a day that is not posted offers every active item, so nothing blocks an order', () => {
+  const m = Store.menuFor(SITE_ITEMS, DAYS, '2026-12-04');
+  assert.equal(m.posted, false);
+  assert.deepEqual(m.options.map(o => o.name), ['Chicken Junglee Sandwich', 'Chicken Mayo Sandwich', 'Chicken Croquette', 'Custard Caramel']);   // by item order, hidden items left out
+  assert.ok(m.options.every(o => o.onMenu === true && o.soldOut === false));
+  assert.deepEqual(m.options.map(o => o.price), [60, 60, 20, 50]);
+});
+
+test('a posted day lists its own items first with that day\'s prices, then the other active items as off the menu', () => {
+  const m = Store.menuFor(SITE_ITEMS, DAYS, DAY);
+  assert.equal(m.posted, true);
+  assert.deepEqual(m.options.map(o => [o.name, o.price, o.onMenu, o.soldOut]), [
+    ['Chicken Junglee Sandwich', 60, true, true], ['Chicken Croquette', 25, true, false],
+    ['Chicken Mayo Sandwich', 60, false, false], ['Custard Caramel', 50, false, false]]);
+});
+
+test('an unpublished day counts as not posted', () => {
+  const m = Store.menuFor(SITE_ITEMS, { [DAY]: { ...DAYS[DAY], published: false } }, DAY);
+  assert.equal(m.posted, false);
+  assert.equal(m.options.length, 4);
+});
+
+test('every item has its own colour, stable when items are hidden or added later', () => {
+  const m1 = Store.menuFor(SITE_ITEMS, {}, DAY);
+  const colours = Object.fromEntries(m1.options.map(o => [o.name, o.c]));
+  assert.ok(Object.values(colours).every(Number.isInteger));
+  assert.equal(new Set(Object.values(colours)).size, 4);
+  const more = SITE_ITEMS.concat([{ id: 'x', name: 'Newest', price: 5, everyday: false, active: true, sort: 999 }]);
+  const m2 = Store.menuFor(more, {}, DAY);
+  for (const o of m2.options.filter(x => x.name !== 'Newest')) assert.equal(o.c, colours[o.name], o.name + ' keeps its colour');
+  const hidden = SITE_ITEMS.map(i => (i.id === 'e1' ? { ...i, active: false } : i));
+  for (const o of Store.menuFor(hidden, {}, DAY).options) assert.equal(o.c, colours[o.name], o.name + ' keeps its colour when another item is hidden');
+});
+
+test('cloud store shows the shared items as its products and keeps the days for the menu', async () => {
+  const server = createFakeServer();
+  SITE_ITEMS.forEach(i => { const { id, ...d } = i; server.data.set('siteItems/' + id, d); });
+  server.data.set('siteDays/' + DAY, DAYS[DAY]);
+  server.data.set('siteDays/best-sellers', { published: true, names: ['x'] });
+  const A = cloud(server); await tick(10);
+  assert.deepEqual(A.snap().products.map(p => p.name), ['Chicken Junglee Sandwich', 'Chicken Mayo Sandwich', 'Chicken Croquette', 'Custard Caramel']);
+  assert.ok(A.snap().products.every(p => Number.isInteger(p.c) && p.id));
+  assert.equal(A.snap().siteItems.length, 5);
+  assert.deepEqual(Object.keys(A.snap().siteDays).sort(), ['2026-12-03', 'best-sellers']);
+  assert.deepEqual(A.snap().history, []); assert.equal(A.snap().prevMenu, null);
+});
+
+test('an order made for a day belongs to that day\'s weekend and is numbered there', async () => {
+  const server = createFakeServer(); const A = cloud(server); await tick();
+  const o = await A.store.addOrder({ name: 'A', items: [item()], notes: '', forDate: '2026-12-10' });          // Thursday of the following week
+  assert.equal(o.forDate, '2026-12-10'); assert.equal(o.week, '2026-12-13');
+  await tick(10);
+  A.store.setWeek('2026-12-13'); await tick();
+  assert.deepEqual(A.snap().orders.map(x => [x.name, x.num, x.forDate]), [['A', 1, '2026-12-10']]);
+  const same = await A.store.addOrder({ name: 'B', items: [item()], notes: '' });                              // no day given: the weekend being viewed
+  assert.equal(same.week, '2026-12-13'); assert.equal(same.forDate, undefined);
+});
+
+test('products from biteFlow\'s own menus and previous menu are added to the shared items once', async () => {
+  const server = createFakeServer();
+  server.data.set('siteItems/e1', { name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 });
+  server.data.set('products/p1', { name: 'chicken junglee sandwich', price: 61, c: 0, week: WEEK });         // already a shared item (same name, any capitals)
+  server.data.set('products/p2', { name: 'Brownie Box', price: 250, c: 1, week: WEEK });
+  server.data.set('products/p3', { name: 'Brownie Box', price: 260, c: 1, week: PREV });                    // the same product on another weekend
+  server.data.set('meta/' + Store.historyId('Retired Roll'), { name: 'Retired Roll', price: 40, c: 2 });
+  const A = cloud(server); await tick(14);
+  const items = [...server.data].filter(([k]) => k.startsWith('siteItems/')).map(([k, v]) => [k.slice(10), v]);
+  assert.equal(items.length, 3);
+  const brownie = items.find(([, v]) => v.name === 'Brownie Box')[1];
+  assert.deepEqual([brownie.price, brownie.everyday, brownie.active], [250, false, true]);
+  const roll = items.find(([, v]) => v.name === 'Retired Roll')[1];
+  assert.deepEqual([roll.price, roll.everyday, roll.active], [40, false, true]);
+  assert.ok(brownie.sort > 10 && roll.sort > 10 && brownie.sort !== roll.sort);                             // listed after the existing items
+  assert.ok(server.get('meta/shared-menu-v1'));
+  const writes = server.log.filter(op => op.path.startsWith('siteItems/')).length;
+  const B = cloud(server); await tick(14);                                                                    // another device: nothing more is written
+  assert.equal(server.log.filter(op => op.path.startsWith('siteItems/')).length, writes);
+  assert.equal(B.snap().products.length, 3);
+});
+
+test('the merge waits until the data is fully synced, so a partial copy cannot write half a list', async () => {
+  const server = createFakeServer();
+  server.data.set('products/p2', { name: 'Brownie Box', price: 250, c: 1, week: WEEK });
+  const A = cloud(server, { online: false }); await tick(10);
+  assert.equal(server.get('meta/shared-menu-v1'), undefined);
+  A.client.setOnline(true); await tick(12);
+  assert.ok(server.get('meta/shared-menu-v1'));
+});
+
+test('items that only exist inside past orders join the shared items too, with their newest price', async () => {
+  const server = createFakeServer();
+  server.data.set('orders/o1', { num: 1, status: 'delivered', created: FIXED - 3 * 86400000, week: WEEK, name: 'A', notes: '', items: [{ name: 'Orders Only', qty: 2, price: 30 }, { name: 'Brownie Box', qty: 1, price: 250 }] });
+  server.data.set('orders/o2', { num: 2, status: 'delivered', created: FIXED - 1 * 86400000, week: WEEK, name: 'B', notes: '', items: [{ name: 'orders only', qty: 1, price: 35 }] });
+  server.data.set('products/p2', { name: 'Brownie Box', price: 260, c: 1, week: WEEK });
+  const A = cloud(server); await tick(14);
+  assert.deepEqual(A.snap().products.map(p => [p.name, p.price]).sort(), [['Brownie Box', 260], ['orders only', 35]].sort());
+  assert.equal(server.count('siteItems'), 2);                                              // Brownie Box once: it was on a menu, so the menu price wins
 });

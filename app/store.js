@@ -105,6 +105,33 @@
     return it;
   });
 
+  // ---- the shared menu: the website's item list (siteItems) and planned days (siteDays) ----
+  const bySortName = (a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || String(a.name).localeCompare(String(b.name));
+  // every item keeps one colour, by its place in the full item list (hiding or adding items never changes it)
+  function itemColours(items) {
+    const out = {}; [...items].sort(bySortName).forEach((it, n) => { out[it.id] = n % PALETTE_SIZE; });
+    return out;
+  }
+  function sharedProducts(items) {
+    const c = itemColours(items);
+    return items.filter(i => i.active !== false).sort(bySortName).map(i => ({ id: i.id, name: i.name, price: Number(i.price) || 0, c: c[i.id] }));
+  }
+  // What can be ordered for one day. A posted day lists its own items first (with that day's prices), then the other
+  // active items marked as off the menu; a day that is not posted offers every active item, so nothing blocks an order.
+  function menuFor(items, days, dateKey) {
+    const c = itemColours(items), byId = new Map(items.map(i => [i.id, i]));
+    const active = items.filter(i => i.active !== false).sort(bySortName);
+    const day = days && days[dateKey];
+    const option = (i, onMenu, over) => ({ id: i.id, name: i.name, price: Number(i.price) || 0, c: c[i.id], onMenu, soldOut: false, ...over });
+    if (!day || day.published !== true) return { posted: false, options: active.map(i => option(i, true)) };
+    const listed = (day.items || []).map(d => {
+      const it = byId.get(d.id) || { id: d.id, name: d.name, sort: 1e9 };
+      return { sort: it.sort, name: d.name, opt: { id: d.id, name: d.name, price: Number(d.price) || 0, c: c[d.id], onMenu: true, soldOut: !!d.soldOut, kind: d.kind } };
+    }).sort(bySortName).map(x => x.opt);
+    const inDay = new Set(listed.map(o => o.id));
+    return { posted: true, options: listed.concat(active.filter(i => !inDay.has(i.id)).map(i => option(i, false))) };
+  }
+
   // The one shape both stores hand to the UI. Products without a weekend (saved before weekends) count for `current`.
   function buildSnapshot({ orders, products, history, selected, current, status }) {
     const withWeek = orders.map(o => (o.week ? o : { ...o, week: orderWeek(o) }));
@@ -237,10 +264,10 @@
 
   function createCloudStore({ fb, db, onError, now }) {
     const clock = now || Date.now;
-    const orders = new Map(), products = new Map(), history = new Map();
-    const flags = { orders: null, products: null, meta: null };   // metadata of the latest snapshot of each collection
+    const orders = new Map(), products = new Map(), history = new Map(), siteItems = new Map(), siteDays = new Map();
+    const flags = { orders: null, products: null, meta: null, siteItems: null, siteDays: null };   // metadata of the latest snapshot of each collection
+    let sharedMerged = false, mergeStarted = false;
     const listeners = new Set();
-    let ordersBackfilled = false, backfillStarted = false;
     let status = 'syncing';
     let selected = weekKeyOf(clock());
     const unsubs = [];
@@ -254,26 +281,27 @@
     const inWeek = week => [...orders.values()].filter(o => orderWeek(o) === week);
     const highest = week => inWeek(week).reduce((m, o) => Math.max(m, o.num), 0);
     const finalHighest = week => inWeek(week).reduce((m, o) => (o.provisional ? m : Math.max(m, o.num)), 0);
-    const menu = () => [...products.values()].filter(p => (p.week || current()) === selected);
 
     function computeStatus() {
-      const f = [flags.orders, flags.products, flags.meta].filter(Boolean);
+      const f = Object.values(flags).filter(Boolean);
       if (f.some(m => m.fromCache)) return 'offline';
       if (f.some(m => m.hasPendingWrites)) return 'syncing';
       return 'synced';
     }
     function snapshot() {
-      return clone(buildSnapshot({
+      const base = buildSnapshot({
         orders: [...orders.values()].sort((a, b) => a.num - b.num),
-        products: [...products.values()], history: [...history.values()],
-        selected, current: current(), status
-      }));
+        products: [], history: [], selected, current: current(), status
+      });
+      const items = [...siteItems.values()];
+      // the shared item list IS the product list now; the old weekend menus and previous menu are only read once, to be merged in
+      return clone({ ...base, products: sharedProducts(items), history: [], prevMenu: null, siteItems: items, siteDays: Object.fromEntries(siteDays) });
     }
+    const ready = () => Object.values(flags).every(Boolean);
     function emit() {
-      if (!flags.orders || !flags.products || !flags.meta) return;   // wait for the first data from every collection
+      if (!ready()) return;                                           // wait for the first data from every collection
       status = computeStatus();
-      migrateOldProducts();
-      if (status === 'synced') recoverFromOrders();
+      if (status === 'synced') mergeIntoSharedMenu();
       const snap = snapshot();
       listeners.forEach(cb => cb(snap));
       if (status === 'synced' && [...orders.values()].some(o => o.provisional)) assignNumbers();
@@ -283,28 +311,27 @@
       snap.docs.forEach(d => map.set(d.id, { id: d.id, ...d.data() }));
     }
 
-    // The previous menu lives in the `meta` collection as `menu-<name>` documents (already allowed by the rules).
-    const histRef = name => fb.doc(db, 'meta', historyId(name));
-    const histDoc = p => ({ name: p.name, price: Number(p.price) || 0, ...(Number.isInteger(p.c) ? { c: p.c } : {}) });
-    const writeHistory = p => quiet(fb.setDoc(histRef(p.name), histDoc(p)));
-    // Products saved before weekends have no `week`: they become this weekend's menu (and enter the previous menu) once.
-    const migrated = new Set();
-    function migrateOldProducts() {
-      products.forEach(p => {
-        if (p.week || migrated.has(p.id)) return;
-        migrated.add(p.id);
-        quiet(fb.updateDoc(productRef(p.id), { week: current() }));
-        if (!history.has(historyId(p.name))) writeHistory(p);
+    // Once per shop: whatever was on biteFlow's own weekend menus and previous menu joins the shared item list (as specials,
+    // never replacing an item that is already there). A marker document stops it from running again.
+    function mergeIntoSharedMenu() {
+      if (sharedMerged || mergeStarted) return;
+      mergeStarted = true;
+      const have = new Set([...siteItems.values()].map(i => lc(i.name)));
+      let sort = [...siteItems.values()].reduce((m, i) => Math.max(m, Number(i.sort) || 0), 0);
+      const candidates = [...products.values()].sort((a, b) => String(b.week || '').localeCompare(String(a.week || ''))).concat([...history.values()]);   // newest weekend's price wins
+      candidates.forEach(c => {
+        const key = lc(c.name || '');
+        if (!key.trim() || have.has(key)) return;
+        have.add(key); sort += 10;
+        quiet(fb.setDoc(fb.doc(db, 'siteItems', 'bf-' + encodeURIComponent(key)), { name: String(c.name).trim(), price: Number(c.price) || 0, everyday: false, active: true, sort }));
       });
-    }
-    // Once per shop: products that only survive inside past orders join the previous menu. A marker document stops
-    // it from running again, so something you later remove with "forget" stays gone. Only while fully synced, so a
-    // stale or partial copy of the orders can never write half a list.
-    function recoverFromOrders() {
-      if (ordersBackfilled || backfillStarted) return;
-      backfillStarted = true;
-      historyFromOrders([...orders.values()], [...history.values()]).forEach(e => writeHistory(e));
-      quiet(fb.setDoc(fb.doc(db, 'meta', 'backfill-orders-v1'), { done: true, at: clock() }));
+      // items that only survive inside past orders (a product removed long ago) come too, with their newest price
+      historyFromOrders([...orders.values()], [...have].map(name => ({ name }))).forEach(c => {
+        const key = lc(c.name); if (have.has(key)) return;
+        have.add(key); sort += 10;
+        quiet(fb.setDoc(fb.doc(db, 'siteItems', 'bf-' + encodeURIComponent(key)), { name: String(c.name).trim(), price: Number(c.price) || 0, everyday: false, active: true, sort }));
+      });
+      quiet(fb.setDoc(fb.doc(db, 'meta', 'shared-menu-v1'), { done: true, at: clock() }));
     }
     const listenOpts = { includeMetadataChanges: true };   // without this the SDK never reports offline/synced changes
     const attach = () => {
@@ -313,9 +340,11 @@
       unsubs.push(fb.onSnapshot(fb.collection(db, 'meta'), listenOpts, snap => {
         history.clear();
         snap.docs.forEach(d => { if (d.id.startsWith('menu-')) history.set(d.id, { id: d.id, ...d.data() }); });
-        ordersBackfilled = snap.docs.some(d => d.id === 'backfill-orders-v1');
+        sharedMerged = snap.docs.some(d => d.id === 'shared-menu-v1');
         flags.meta = snap.metadata; emit();
       }, err => onError && onError(err)));
+      unsubs.push(fb.onSnapshot(fb.collection(db, 'siteItems'), listenOpts, snap => { load(siteItems, snap); flags.siteItems = snap.metadata; emit(); }, err => onError && onError(err)));
+      unsubs.push(fb.onSnapshot(fb.collection(db, 'siteDays'), listenOpts, snap => { load(siteDays, snap); flags.siteDays = snap.metadata; emit(); }, err => onError && onError(err)));
     };
     attach();
 
@@ -344,30 +373,22 @@
       assigning = false;
     }
 
-    function nextColor(name) {
-      const tmp = menu().map(p => ({ id: p.id, name: p.name, price: p.price, c: p.c }));
-      const fresh = { id: '_new', name, price: 0 };
-      tmp.push(fresh); assignColors(tmp);
-      return fresh.c;
-    }
-    const findProduct = name => menu().find(p => lc(p.name) === lc(name));
-    const newProduct = (name, price, c) => ({ id: uid(), name, price, c, week: selected });
-    const writeProduct = p => quiet(fb.setDoc(productRef(p.id), { name: p.name, price: p.price, c: p.c, week: p.week }));
-
     return {
       kind: 'cloud',
       subscribe(cb) {
         listeners.add(cb);
-        if (flags.orders && flags.products && flags.meta) cb(snapshot());
+        if (ready()) cb(snapshot());
         return () => listeners.delete(cb);
       },
       setWeek(key) { selected = key; emit(); },
       destroy() { unsubs.forEach(u => u()); unsubs.length = 0; listeners.clear(); },
-      restart() { unsubs.forEach(u => u()); unsubs.length = 0; flags.orders = flags.products = flags.meta = null; migrated.clear(); backfillStarted = false; attach(); },
+      restart() { unsubs.forEach(u => u()); unsubs.length = 0; Object.keys(flags).forEach(k => { flags[k] = null; }); mergeStarted = false; attach(); },
 
-      async addOrder({ name, items, notes }) {
+      async addOrder({ name, items, notes, forDate }) {
         const id = uid();
-        const order = { status: 'new', created: clock(), week: selected, name: name || '', notes: notes || '', items: cleanItems(items), num: highest(selected) + 1, provisional: true };
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(forDate || '') ? forDate : '';       // an order for a day belongs to that day's weekend
+        const week = day ? weekKeyOf(parseKey(day).getTime()) : selected;
+        const order = { status: 'new', created: clock(), ...(day ? { forDate: day } : {}), week, name: name || '', notes: notes || '', items: cleanItems(items), num: highest(week) + 1, provisional: true };
         quiet(fb.setDoc(orderRef(id), order));      // shown at once; the final number is assigned once the write is confirmed
         return { id, ...order };
       },
@@ -388,76 +409,27 @@
           quiet(batch.commit());
         }
       },
-      async upsertProduct({ name, price }) {
-        const p = Number(price) || 0, ex = findProduct(name);
-        if (ex) { quiet(fb.updateDoc(productRef(ex.id), { price: p })); writeHistory({ ...ex, price: p }); return { ...ex, price: p }; }
-        const prod = newProduct(name, p, nextColor(name));
-        writeProduct(prod); writeHistory(prod);
-        return prod;
-      },
-      async setProductPrice(id, price) {
-        const p = Math.max(0, Number(price) || 0), ex = products.get(id);
-        quiet(fb.updateDoc(productRef(id), { price: p }));
-        if (ex) writeHistory({ ...ex, price: p });
-      },
-      async removeProduct(id) { quiet(fb.deleteDoc(productRef(id))); },
-      async restoreProduct(id) {
-        const h = history.get(id);
-        if (!h || findProduct(h.name)) return null;
-        const free = Number.isInteger(h.c) && !menu().some(p => p.c === h.c);
-        const prod = newProduct(h.name, h.price || 0, free ? h.c : nextColor(h.name));
-        writeProduct(prod);
-        return prod;
-      },
-      async restoreAll() {
-        const known = menu().map(p => ({ ...p }));
-        let n = 0;
-        for (const h of history.values()) {
-          if (known.some(p => lc(p.name) === lc(h.name))) continue;
-          const prod = newProduct(h.name, h.price || 0, Number.isInteger(h.c) && !known.some(p => p.c === h.c) ? h.c : undefined);
-          known.push(prod); assignColors(known); n++;
-          writeProduct(prod);
-        }
-        return n;
-      },
-      async forgetHistory(id) {
-        const h = history.get(id);
-        if (!h || findProduct(h.name)) return;
-        quiet(fb.deleteDoc(fb.doc(db, 'meta', id)));
-      },
-      async copyPreviousMenu() {
-        const prev = snapshot().prevMenu;
-        if (!prev) return 0;
-        const known = menu().map(p => ({ ...p }));
-        let n = 0;
-        for (const it of prev.items) {
-          if (known.some(p => lc(p.name) === lc(it.name))) continue;
-          const prod = newProduct(it.name, it.price || 0, Number.isInteger(it.c) && !known.some(p => p.c === it.c) ? it.c : undefined);
-          known.push(prod); assignColors(known); n++;
-          writeProduct(prod);
-        }
-        return n;
-      },
-      async seedProducts(list) {
-        const known = menu().map(p => ({ ...p }));
-        for (const s of list) {
-          const ex = known.find(p => lc(p.name) === lc(s.name));
-          if (ex) { if (!ex.price) { ex.price = s.price; quiet(fb.updateDoc(productRef(ex.id), { price: s.price })); } continue; }
-          const prod = newProduct(s.name, s.price, undefined);
-          known.push(prod); assignColors(known);
-          writeProduct(prod);
-        }
-      },
+      // The product list is the shared item list; it is planned in the menu planner, not changed from here.
+      async upsertProduct() { return null; },
+      async setProductPrice() {},
+      async removeProduct() {},
+      async restoreProduct() { return null; },
+      async restoreAll() { return 0; },
+      async forgetHistory() {},
+      async copyPreviousMenu() { return 0; },
+      async seedProducts() {},
       async importLegacy(legacy) {
-        // products: merge by name (case-insensitive) into the selected weekend's menu, fill an empty price, add the rest
-        const known = menu().map(p => ({ ...p }));
-        let createdProducts = 0;
+        // products: join the shared item list (merged by name, any capitals); an empty price is filled in
+        const byName = new Map([...siteItems.values()].map(i => [lc(i.name), i]));
+        let sort = [...siteItems.values()].reduce((m, i) => Math.max(m, Number(i.sort) || 0), 0), createdProducts = 0;
         for (const lp of legacy.products || []) {
-          const ex = known.find(p => lc(p.name) === lc(lp.name));
-          if (ex) { if (!ex.price && lp.price) { ex.price = lp.price; quiet(fb.updateDoc(productRef(ex.id), { price: lp.price })); } continue; }
-          const prod = newProduct(lp.name, lp.price || 0, undefined);
-          known.push(prod); assignColors(known); createdProducts++;
-          writeProduct(prod);
+          const key = lc(lp.name || ''); if (!key.trim()) continue;
+          const ex = byName.get(key);
+          if (ex) { if (!Number(ex.price) && lp.price) { ex.price = lp.price; quiet(fb.updateDoc(fb.doc(db, 'siteItems', ex.id), { price: lp.price })); } continue; }
+          sort += 10; createdProducts++;
+          const id = 'bf-' + encodeURIComponent(key);
+          byName.set(key, { id, name: lp.name, price: lp.price || 0 });
+          quiet(fb.setDoc(fb.doc(db, 'siteItems', id), { name: String(lp.name).trim(), price: Number(lp.price) || 0, everyday: false, active: true, sort }));
         }
         // orders: go to the weekend of their date; stable ids make a repeat import (or the same data from another device) a no-op
         const importId = o => 'legacy-' + String(o.id).replace(/[^A-Za-z0-9_-]/g, '_') + '-' + o.created;
@@ -489,5 +461,5 @@
     };
   }
 
-  return { KEY, PALETTE_SIZE, historyId, weekKeyOf, addWeeks, weekLabel, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
+  return { KEY, PALETTE_SIZE, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
 });
