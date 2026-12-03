@@ -57,3 +57,8 @@ legend{font-weight:600;font-size:14px;color:var(--muted);padding:0;margin-bottom
   .grid{grid-template-columns:minmax(0,1fr) 340px;align-items:start}
   .side{position:sticky;top:16px}
 }
+.chip{font-size:12px;font-weight:700;border-radius:999px;padding:6px 12px;white-space:nowrap}
+@media(max-width:560px){
+  .mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .mrow [data-name]{grid-column:1 / -1}
+}

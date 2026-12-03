@@ -37,6 +37,8 @@ Check the rules in the **Rules Playground** (Rules tab) with the "Firestore" sim
 `cd tests/rules && npm install && node --test rules.test.js` with the emulator running on port 8080.
 It needs Java and was not run when the feature was built.)
 
+The rules in `firestore.rules` also cover the customer website (see [website.md](website.md)); paste them again whenever that file changes.
+
 ## 5. First sign-in on each device
 Open the website or the app and sign in. If the device already has orders saved from before, you are
 asked once whether to upload them; choose **Upload**. Your old copy stays on the device.

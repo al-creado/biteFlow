@@ -271,7 +271,7 @@ function card(o) {
   const total = orderTotal(o);
   const i = FLOW.indexOf(o.status);
   return `<div class="card" data-id="${o.id}">
-    <div class="top"><span class="num">#${o.num}</span><span class="time">${fmt(o.created)}</span></div>
+    <div class="top"><span class="topl"><span class="num">${o.provisional && !o.num ? 'New' : '#' + o.num}</span>${o.source === 'website' ? '<span class="webchip">Website</span>' : ''}</span><span class="time">${fmt(o.created)}</span></div>
     ${o.name ? `<div class="name">${esc(titleCase(o.name))}</div>` : ''}
     <ul>${items}</ul>
     ${total ? `<div class="ctotal"><span>Total</span><b>${money(total)}</b></div>` : ''}
@@ -332,7 +332,7 @@ $('#exportBtn').onclick = () => {
   for (const o of state.orders) {
     const d = new Date(o.created), p = n => String(n).padStart(2, '0');
     const when = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-    rows.push([o.num, state.week, label[o.status], when, o.name, o.items.map(i => `${i.qty}x ${i.name}`).join('; '), orderTotal(o), o.notes]);
+    rows.push([o.num || '', state.week, label[o.status], when, o.name, o.items.map(i => `${i.qty}x ${i.name}`).join('; '), orderTotal(o), o.notes]);
   }
   // numbers unquoted so Excel treats Total as a number
   const csv = '﻿' + rows.map(r => r.map((v, i) => (i === 6 && typeof v === 'number') ? v : q(v)).join(',')).join('\r\n');

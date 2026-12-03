@@ -1,0 +1,52 @@
+# Amylicious website
+
+Two pages that share biteFlow's Firebase project (`bite-flow`), sign-in and free Spark plan. There is no server.
+
+- **Customer page:** `https://al-creado.github.io/biteFlow/order/` (source: `app/order/index.html`, `order.js`, `order.css`)
+- **Owner page:** `https://al-creado.github.io/biteFlow/order/owner.html` (source: `app/order/owner.html`, `owner.js`, `owner.css`)
+- **Shared helpers:** `app/order/order-core.js` (dates, cut-off, WhatsApp message, the order document, planning a day)
+
+## How it works
+
+1. The owner picks each day's menu on the owner page and presses **Publish**. This writes `siteDays/<YYYY-MM-DD>`, a snapshot of the ticked items, so later price edits never change a published day.
+2. Customers see today and the next six days. A day that is not published still shows the owner's every-day items (from `siteItems`) and says "Not posted yet" for the specials.
+3. Orders for a day close after its cut-off (9:00 am unless the owner sets another time). This is enforced in the browser only.
+4. **Order on WhatsApp** opens WhatsApp (`wa.me/919819902286`) with the order typed out. A copy is also written to the `orders` collection as a normal biteFlow order. The copy is saved first, but WhatsApp opens after at most 2.5 seconds, and a failed or slow save never stops it.
+5. In biteFlow the order shows in the **New** column with a **Website** chip and the label "New" until any signed-in biteFlow device is open and synced; it then gets its real number from its weekend's counter, like every other order. The day and phone number are in the order's notes.
+6. An order for Thursday 3 Dec lands in the weekend of Sunday 6 Dec (`week` is the Sunday that ends its Monday-Sunday week). That is intended.
+
+## Data
+
+| Collection | Who can read | Who can write |
+|---|---|---|
+| `siteItems/{id}` (`name`, `price`, `everyday`, `active`, `sort`) | anyone | owner |
+| `siteDays/{YYYY-MM-DD}` (`published`, `cutoff`, `items[]`, `updatedAt`) | anyone, one published day at a time (`get` only) | owner |
+| `orders/{id}` | owner | owner; anyone may **create** one order of exactly the website shape |
+
+A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'website'`, `created`, `forDate`, `week`, `name`, `phone`, optional `notes`, and `items: [{name, qty, price}]`. The rules in `firestore.rules` check this shape, the sizes, and that `created` is within ten minutes of the server clock.
+
+### Accepted limits
+
+- **Prices are not checked by the rules**, so a visitor could send a made-up price. biteFlow is a record and the owner sees every order.
+- **Spam is possible**: anyone can add orders. The size and shape limits keep it small.
+- **A visitor whose phone clock is more than ten minutes wrong** cannot save the biteFlow copy (WhatsApp still opens).
+- **The biteFlow copy is saved when the customer taps the button**, even if they never press Send in WhatsApp. The owner sees it as a New order and can delete it.
+- A visitor's `get` on a day that does not exist or is not published is refused; the site treats that as "not posted yet".
+
+## One-time steps for the owner
+
+1. **Paste the new rules.** Firebase console > Firestore Database > Rules: paste `firestore.rules`, replace `OWNER_EMAIL` with your email (keep the quote marks), and Publish. This must be done before the customer page can save orders.
+2. **Check the rules.** In the Rules Playground, an unauthenticated `get` on `/databases/(default)/documents/orders/x` must still be denied, and an unauthenticated `get` on an unpublished `siteDays/…` must be denied.
+3. **Add the items.** Open `/order/owner.html`, sign in, and look at the seeded items (the poster menu). Change names, prices or the every-day / special split as you like. Plan and **Publish** today's and tomorrow's menu.
+4. **Place a test order.** Open `/order/` on a phone, place an order, and check that WhatsApp opens with the message and that the order appears in biteFlow's New column and then gets a number.
+5. **Share the link** `https://al-creado.github.io/biteFlow/order/` in the WhatsApp status and on the poster.
+
+## Tests
+
+- `npm test`: unit tests, including `tests/order-core.test.js` (the helpers) and numbering of website orders in `tests/store.test.js`.
+- `NODE_PATH=$(npm root -g) npm run test:e2e`: browser tests, including `tests/e2e/customer.js` (full customer flow, WhatsApp opening when the save hangs or fails, the cut-off, phone and desktop layouts) and `tests/e2e/owner.js` (plan, publish, unpublish, copy, add and manage items, sign-in).
+- `tests/rules/rules.test.js`: the security rules, including the website order checks. It needs Java and the Firestore emulator (see `docs/firebase-setup.md`). It was written together with the rules but could not be run in the environment where they were built, so run it once yourself, or check the cases in the console's Rules Playground.
+
+## Not built yet
+
+Online payment, food photos (items show a striped tile with a bow), a custom domain, Firebase App Check against spam, push notifications, delivery slots.
