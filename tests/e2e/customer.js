@@ -109,7 +109,7 @@ const SEED = [
   const url = new URL(wa[0]);
   assert.equal(url.pathname, '/919819902286');
   assert.equal(url.searchParams.get('text'), [
-    'Hi Amylicious! I would like to order for Thursday, 3 Dec:', '2 x Chicken Mayo Sandwich - ₹120', 'Total: ₹120',
+    'I would like to order for Thursday, 3 Dec:', '2 x Chicken Mayo Sandwich - ₹120', 'Total: ₹120',
     'Name: Priya · Phone: 98765 43210', 'Note: No mayo please'].join('\n'));
   assert.equal(saved.length, 1);
   assert.match(saved[0].path, /^orders\/web-\d+-[a-z0-9]+$/);

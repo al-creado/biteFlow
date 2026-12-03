@@ -75,7 +75,7 @@ test('the cart adds up', () => {
 test('the WhatsApp message is typed out in full', () => {
   const msg = Core.whatsappMessage({ forDate: THU, name: 'Priya', phone: '9876543210', note: '', lines });
   assert.equal(msg, [
-    'Hi Amylicious! I would like to order for Thursday, 3 Dec:',
+    'I would like to order for Thursday, 3 Dec:',
     '2 x Chicken Mayo Sandwich - ₹120',
     'Total: ₹120',
     'Name: Priya · Phone: 98765 43210'

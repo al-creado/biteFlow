@@ -60,7 +60,7 @@
   }
 
   function whatsappMessage({ forDate, name, phone, note, lines }) {
-    const out = ['Hi Amylicious! I would like to order for ' + dayLabel(forDate) + ':'];
+    const out = ['I would like to order for ' + dayLabel(forDate) + ':'];
     lines.forEach(l => out.push(l.qty + ' x ' + l.name + ' - ' + money(l.qty * l.price)));
     out.push('Total: ' + money(cartTotal(lines)));
     out.push('Name: ' + String(name).trim() + ' · Phone: ' + formatPhone(phone));
