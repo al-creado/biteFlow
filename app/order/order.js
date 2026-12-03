@@ -71,7 +71,8 @@
       return `<button class="day" type="button" data-day="${k}" aria-pressed="${k === state.dayKey}"><small>${esc(label)}</small><b>${esc(date)}</b></button>`;
     }).join('');
   }
-  const ribbon = it => (state.best.has(Core.nameKey(it.name)) ? '<span class="ribbon" role="img" aria-label="Best seller">Best</span>' : '');
+  const STAR = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/></svg>';
+  const bestTag = it => (state.best.has(Core.nameKey(it.name)) ? ' <span class="best">' + STAR + 'Best seller</span>' : '');
   function itemRow(it, key, open) {
     const qty = cartOf(key)[it.id] || 0;
     let ctl;
@@ -79,7 +80,7 @@
     else if (!open) ctl = '<button class="add" type="button" disabled>Add</button>';
     else if (!qty) ctl = `<button class="add" type="button" data-add="${esc(it.id)}" aria-label="Add ${esc(it.name)}">Add</button>`;
     else ctl = `<button class="step" type="button" data-dec="${esc(it.id)}" aria-label="One less ${esc(it.name)}">${MINUS}</button><span class="qty" aria-live="polite">${qty}</span><button class="step" type="button" data-inc="${esc(it.id)}" aria-label="One more ${esc(it.name)}">${PLUS}</button>`;
-    return `<li class="item"><span class="tile">${BOW}${ribbon(it)}</span><span class="info"><span class="nm">${esc(it.name)}</span><span class="pr">${Core.money(it.price)}</span></span><span class="ctl">${ctl}</span></li>`;
+    return `<li class="item"><span class="tile">${BOW}</span><span class="info"><span class="nm">${esc(it.name)}${bestTag(it)}</span><span class="pr">${Core.money(it.price)}</span></span><span class="ctl">${ctl}</span></li>`;
   }
   function renderMenu() {
     const key = state.dayKey, open = isOpenNow(key), m = menuOf(key), today = state.keys[0];

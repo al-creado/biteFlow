@@ -17,7 +17,7 @@ Two pages that share biteFlow's Firebase project (`bite-flow`), sign-in and free
 
 ## Best sellers
 
-Items that are ordered the most get a **BEST** ribbon on the corner of their tile on the customer page, and a small "Best seller" tag in the owner's picker.
+Items that are ordered the most get a gold **Best seller** tag beside their name, on the customer page and in the owner's picker.
 
 - **What counts:** total quantity per item over the last 60 days, from every order (biteFlow and website). The top three items with at least five sold are best sellers. Names are matched without caring about capitals or spaces, so renaming an item starts it again from zero.
 - **Who works it out:** customers cannot read orders, so the owner page does it each time it is opened and publishes the names as `siteDays/best-sellers` (`published: true`, `names`, `windowDays`, `updatedAt`; names only, no sales figures). It is rewritten only when the list changes. This document lives in the same collection as the daily menus but is not a menu day, and it needs no change to the security rules.

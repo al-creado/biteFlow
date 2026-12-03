@@ -2,7 +2,7 @@
 @font-face{font-family:'Montserrat';font-weight:600;src:url(../fonts/montserrat-600.ttf) format('truetype');font-display:swap}
 @font-face{font-family:'Montserrat';font-weight:700;src:url(../fonts/montserrat-700.ttf) format('truetype');font-display:swap}
 @font-face{font-family:'Pinyon Script';font-weight:400;src:url(../fonts/pinyon-script.ttf) format('truetype');font-display:swap}
-:root{--pink:#FFC4DF;--stripe:#C27B8A;--cream:#FFFCF5;--ink:#1A1A1A;--muted:#5C3A47;--bow:#FF6FC0;--line:#E9B7C9;--err:#9B1C1C}
+:root{--gold:#F2C14E;--gold-edge:#C99A1F;--pink:#FFC4DF;--stripe:#C27B8A;--cream:#FFFCF5;--ink:#1A1A1A;--muted:#5C3A47;--bow:#FF6FC0;--line:#E9B7C9;--err:#9B1C1C}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--pink);color:var(--ink);font:400 16px/1.45 Montserrat,system-ui,sans-serif;min-height:100vh;padding-bottom:84px}
@@ -39,7 +39,7 @@ h2{margin:22px 0 10px;font-size:13px;font-weight:700;letter-spacing:.22em;text-t
 /* items */
 .items{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .item{display:flex;align-items:center;gap:12px;background:var(--cream);border-radius:18px;padding:10px 12px;min-height:76px}
-.tile{position:relative;overflow:hidden;flex:none;width:56px;height:56px;border-radius:14px;background:repeating-linear-gradient(90deg,var(--stripe) 0 7px,var(--pink) 7px 14px);display:flex;align-items:center;justify-content:center}
+.tile{flex:none;width:56px;height:56px;border-radius:14px;background:repeating-linear-gradient(90deg,var(--stripe) 0 7px,var(--pink) 7px 14px);display:flex;align-items:center;justify-content:center}
 .tile svg{width:34px;height:34px;color:var(--cream);filter:drop-shadow(0 0 2px var(--stripe))}
 .info{flex:1;min-width:0}
 .info .nm{display:block;font-weight:600;font-size:16px;line-height:1.25}
@@ -92,8 +92,6 @@ footer a{font-weight:700}
 }
 
 /* best seller tag */
-.best{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-left:4px;padding:2px 9px 2px 7px;border-radius:999px;background:var(--bow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:1.35;white-space:nowrap}
+.best{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-left:4px;padding:2px 9px 2px 7px;border-radius:999px;background:var(--gold);color:var(--ink);box-shadow:inset 0 0 0 1px var(--gold-edge);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:1.35;white-space:nowrap}
 .best svg{width:11px;height:11px;flex:none}
 
-/* best seller ribbon across the top-left corner of the tile */
-.ribbon{position:absolute;top:9px;left:-20px;width:72px;padding:2px 0;transform:rotate(-45deg);background:var(--bow);color:var(--ink);font-size:9px;font-weight:800;letter-spacing:.1em;line-height:1.25;text-transform:uppercase;text-align:center;box-shadow:0 1px 2px rgba(26,26,26,.35)}
