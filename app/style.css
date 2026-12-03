@@ -247,3 +247,4 @@ body.dragging-card,body.dragging-card *{user-select:none;cursor:grabbing!importa
 .col{transition:box-shadow .12s,background .12s}
 .col.drop{background:#FFE0EE;box-shadow:inset 0 0 0 3px var(--bow)}
 main .col{min-height:320px}
+main .card{user-select:none;-webkit-user-select:none}

@@ -17,14 +17,20 @@ const { serve } = require('../helpers/serve.js');
   assert.equal(await count('new'), 2);
   const drag = async (card, col, steps = 8) => {
     const a = await card.boundingBox(), t = await p.locator(`.col[data-status=${col}]`).boundingBox();
-    await p.mouse.move(a.x + a.width / 2, a.y + 20); await p.mouse.down();
+    await p.mouse.move(a.x + 40, a.y + a.height / 2 - 14); await p.mouse.down();
     await p.mouse.move(t.x + t.width / 2, t.y + 150, { steps }); 
     return t;
   };
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('main .card')).userSelect), 'none');
+  // a press then a small wiggle on the text must not select anything
+  const w = await p.locator('.col[data-status=new] .card').first().boundingBox();
+  await p.mouse.move(w.x + 40, w.y + 40); await p.mouse.down(); await p.mouse.move(w.x + 120, w.y + 44, { steps: 4 }); await p.mouse.up();
+  assert.equal(await p.evaluate(() => String(getSelection())), '');
   // 1. drag New -> Ready, the column lights up while hovering, and the ghost follows
   await drag(p.locator('.col[data-status=new] .card', { hasText: 'Asha' }), 'ready');
   assert.equal(await p.locator('.col[data-status=ready].drop').count(), 1);
   assert.equal(await p.locator('.drag-ghost').count(), 1);
+  assert.equal(await p.evaluate(() => String(getSelection())), '', 'dragging must not select the card text');
   await p.mouse.up();
   assert.equal(await count('ready'), 1); assert.equal(await count('new'), 1);
   assert.equal(await p.locator('.drag-ghost').count(), 0);
