@@ -11,6 +11,7 @@
   const MINUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
+  const V = window.Validate;
   const state = {
     keys: [], dayKey: '',
     days: {},            // date key -> { published, cutoff, items } or null when nothing is posted
@@ -129,10 +130,11 @@
     e.preventDefault();
     if (state.sending) return;
     const key = state.dayKey, lines = linesOf(key);
+    const nameOk = nameBox.check(), phoneOk = phoneBox.check();
     const v = Core.validateOrderForm({ name: $('#fName').value, phone: $('#fPhone').value, lines, open: isOpenNow(key) });
-    $('#formErr').textContent = v.errors.closed || v.errors.lines || v.errors.name || v.errors.phone || '';
-    if (!v.ok) {
-      if (v.errors.name) $('#fName').focus(); else if (v.errors.phone) $('#fPhone').focus();
+    $('#formErr').textContent = v.errors.closed || v.errors.lines || '';
+    if (!nameOk || !phoneOk || !v.ok) {
+      if (!nameOk) $('#fName').focus(); else if (!phoneOk) $('#fPhone').focus();
       return;
     }
     state.sending = true;
@@ -162,9 +164,14 @@
     state.cart[state.dayKey] = {}; state.sending = false;
     $('#done').hidden = true; $('#orderForm').hidden = false;
     const btn = $('#sendBtn'); btn.disabled = false; $('span', btn).textContent = 'Order on WhatsApp';
-    $('#fNote').value = ''; $('#formErr').textContent = '';
+    $('#fNote').value = ''; noteBox.reset(); $('#formErr').textContent = '';
     renderAll();
   }
+
+  // text boxes: cleaned while typing, with a message under them when something is wrong
+  const nameBox = V.bind($('#fName'), { clean: V.cleanName, validate: V.nameError, errorEl: $('#nameErr') });
+  const phoneBox = V.bind($('#fPhone'), { clean: V.cleanPhone, validate: V.phoneError, errorEl: $('#phoneErr'), counterEl: $('#phoneCount'), max: 10 });
+  const noteBox = V.bind($('#fNote'), { clean: raw => V.cleanText(raw, V.MAX_NOTE), counterEl: $('#noteCount'), max: V.MAX_NOTE });
 
   // ---------- wiring ----------
   $('#days').addEventListener('click', e => {

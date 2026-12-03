@@ -7,8 +7,8 @@
 <title>Amylicious Owner</title>
 <meta name="theme-color" content="#FFC4DF">
 <link rel="icon" type="image/svg+xml" href="../icon.svg">
-<link rel="stylesheet" href="order.css?v=6">
-<link rel="stylesheet" href="owner.css?v=10">
+<link rel="stylesheet" href="order.css?v=8">
+<link rel="stylesheet" href="owner.css?v=11">
 <link rel="stylesheet" href="pickers.css?v=2">
 </head>
 <body class="owner-page">
@@ -57,8 +57,8 @@
       <details class="addbox" id="addBox">
         <summary>Add a new item</summary>
         <form id="addForm" novalidate>
-          <label>Name <input id="aName" maxlength="80" required></label>
-          <label>Price (₹) <input id="aPrice" type="number" min="0" step="any" required></label>
+          <label>Name <input id="aName" maxlength="80" autocomplete="off" aria-describedby="addErr"></label>
+          <label>Price (₹) <input id="aPrice" type="text" inputmode="decimal" autocomplete="off" aria-describedby="addErr"></label>
           <fieldset><legend>On the menu</legend>
             <label class="radio"><input type="radio" name="aKind" value="special" checked> Only on the days I pick (special)</label>
             <label class="radio"><input type="radio" name="aKind" value="everyday"> Every day</label>
@@ -97,6 +97,7 @@
 <script src="../vendor/firebase.js"></script>
 <script src="../store.js"></script>
 <script src="../auth.js"></script>
+<script src="../validate.js"></script>
 <script src="order-core.js"></script>
 <script src="pickers.js"></script>
 <script src="owner.js"></script>

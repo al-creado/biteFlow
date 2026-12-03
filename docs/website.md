@@ -55,6 +55,17 @@ A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'w
 
 Both pages have the stripes (mauve and pink) running behind the whole page, with the content on one large cream panel with soft curved corners, like the menu poster. Cards on the panel are a light pink so they stand out, and no text sits directly on the stripes. (`body.customer` in `order.css`, `body.owner-page` in `owner.css`.) biteFlow keeps its own look.
 
+## Checking text boxes
+
+Text boxes are cleaned while typing and show a message underneath when something is missing or wrong (`app/validate.js`, shared by the customer page, the owner page and biteFlow):
+
+- **Phone number:** digits only, never more than 10. A pasted or auto-filled number with `+91`, `91` or a leading `0` is tidied to 10 digits. A short number is flagged when you leave the box, and a counter shows `7/10`.
+- **Customer name (website):** letters in any language, spaces and `. ' -`; at most 60 characters. biteFlow's own customer box allows anything except control characters, so names like "Table 4" still work.
+- **Notes:** one line, at most 200 characters, with a counter.
+- **Prices:** digits and one decimal point, up to 5 whole digits and 2 decimals (0 to 99,999.99). An empty price goes back to what it was. Price boxes are plain text boxes with a number keypad on phones.
+- **Item and product names:** at most 80 characters. **Quantities:** 1 to 99.
+- The checks on the Firebase side (the security rules) still apply on top of these.
+
 ## Look and feel of the controls
 
 Nothing on these pages uses the browser's default-looking controls:

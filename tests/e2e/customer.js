@@ -94,13 +94,61 @@ const SEED = [
 
   // 3. checks before sending: nothing is saved and WhatsApp does not open
   await p.click('#sendBtn');
-  assert.equal(await text(p, '#formErr'), 'Please tell us your name.');
+  assert.equal(await text(p, '#nameErr'), 'Please tell us your name.');
+  assert.equal(await text(p, '#phoneErr'), 'Please enter your phone number.');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'fName');                  // the first box with a problem is focused
   await p.fill('#fName', 'Priya'); await p.click('#sendBtn');
-  assert.equal(await text(p, '#formErr'), 'Please enter a 10 digit phone number.');
+  assert.equal(await text(p, '#nameErr'), '');                                                 // fixed: its message goes away
+  assert.equal(await text(p, '#phoneErr'), 'Please enter your phone number.');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'fPhone');
   await p.fill('#fPhone', '12345'); await p.click('#sendBtn');
-  assert.equal(await text(p, '#formErr'), 'Please enter a 10 digit phone number.');
+  assert.equal(await text(p, '#phoneErr'), 'Phone numbers have 10 digits. You have entered 5.');
   assert.equal(saved.length, 0);
   assert.equal(wa.length, 0);
+
+  // 3b. text boxes are checked as you type
+  await p.fill('#fPhone', '');
+  await p.locator('#fPhone').pressSequentially('98765abc43210123');                              // typed key by key
+  assert.equal(await p.inputValue('#fPhone'), '9876543210');                                    // letters dropped, never more than ten digits
+  assert.equal(await text(p, '#phoneCount'), '10/10');
+  await p.fill('#fPhone', '');
+  await p.locator('#fPhone').pressSequentially('abc');
+  assert.equal(await p.inputValue('#fPhone'), ''); assert.equal(await text(p, '#phoneCount'), '0/10');
+  for (const [pasted, want] of [['+91 98765-43210', '9876543210'], ['09876543210', '9876543210'], ['(98765) 43210', '9876543210'], ['98765 43210 extra 77', '9876543210']]) {
+    await p.fill('#fPhone', ''); await p.fill('#fPhone', pasted);
+    assert.equal(await p.inputValue('#fPhone'), want, 'pasting ' + pasted);
+  }
+  await p.fill('#fPhone', ''); await p.locator('#fPhone').pressSequentially('9876543');
+  await p.locator('#fPhone').blur();
+  assert.equal(await text(p, '#phoneErr'), 'Phone numbers have 10 digits. You have entered 7.');   // a short number is flagged when you leave the box
+  assert.equal(await p.getAttribute('#fPhone', 'aria-invalid'), 'true');
+  assert.equal(await p.locator('#fPhone.invalid').count(), 1);
+  assert.equal(await p.getAttribute('#phoneErr', 'role'), 'alert');
+  await p.locator('#fPhone').focus(); await p.keyboard.press('End'); await p.locator('#fPhone').pressSequentially('210');
+  assert.equal(await text(p, '#phoneErr'), '');                                                 // and cleared the moment it is right
+  assert.equal(await p.getAttribute('#fPhone', 'aria-invalid'), 'false');
+  assert.equal(await p.locator('#fPhone.invalid').count(), 0);
+  await p.locator('#fPhone').focus(); await p.keyboard.press('Home'); await p.locator('#fPhone').pressSequentially('x');    // typing in the middle keeps the cursor sensible
+  assert.equal(await p.inputValue('#fPhone'), '9876543210');
+  // names: letters, spaces and . ' - only, at most 60
+  await p.fill('#fName', ''); await p.locator('#fName').pressSequentially('Priya123 <b>Sharma</b>');
+  assert.equal(await p.inputValue('#fName'), 'Priya bSharmab');
+  await p.fill('#fName', 'x'.repeat(80)); assert.equal((await p.inputValue('#fName')).length, 60);
+  await p.fill('#fName', 'प्रिया शर्मा'); assert.equal(await p.inputValue('#fName'), 'प्रिया शर्मा');
+  await p.fill('#fName', "D'Souza-Rao Jr."); assert.equal(await p.inputValue('#fName'), "D'Souza-Rao Jr.");
+  await p.fill('#fName', 'Priya 😀'); assert.equal(await p.inputValue('#fName'), 'Priya ');
+  await p.fill('#fName', 'A'); await p.locator('#fName').blur();
+  assert.equal(await text(p, '#nameErr'), 'Your name needs at least 2 letters.');
+  await p.locator('#fName').focus(); await p.keyboard.press('End'); await p.keyboard.type('b');
+  assert.equal(await text(p, '#nameErr'), '');
+  // notes: one line, at most 200 characters, with a counter
+  await p.fill('#fNote', 'line one\nline two'); assert.equal(await p.inputValue('#fNote'), 'line one line two');
+  await p.fill('#fNote', 'y'.repeat(300)); assert.equal((await p.inputValue('#fNote')).length, 200);
+  assert.equal(await text(p, '#noteCount'), '200/200');
+  await p.fill('#fNote', 'No mayo'); assert.equal(await text(p, '#noteCount'), '7/200');
+  await p.fill('#fNote', ''); await p.fill('#fName', ''); await p.fill('#fPhone', '');
+  assert.equal(await p.evaluate(() => ['fName', 'fPhone', 'fNote'].map(id => document.getElementById(id).getAttribute('aria-describedby') || '').join('|')), 'nameErr|phoneErr|');
+  assert.equal(await p.evaluate(() => window.__setDocCalls.length), 0);                          // nothing was sent while testing the boxes
 
   // 4. a good order: a copy is saved in the right shape, and WhatsApp opens with the message typed out
   await fillOrder(p, '  Priya ', '+91 98765-43210', 'No mayo please');

@@ -1,6 +1,7 @@
 /* Amylicious owner page: choose each day's menu from the item list and publish it to the website. */
 (function () {
   'use strict';
+  const V = window.Validate;
   const Core = window.OrderCore, FB = window.FB, cfg = window.FIREBASE_CONFIG, Auth = window.Auth;
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,7 +105,7 @@
   function pickRow(it) {
     const p = state.picks[it.id], on = !!p;
     return `<li class="pick${on ? ' on' : ''}" data-id="${esc(it.id)}"><label class="chk"><input type="checkbox" data-on${on ? ' checked' : ''}><span class="nm">${esc(it.name)}${it.active ? '' : ' <small>(hidden)</small>'}${state.best.has(Core.nameKey(it.name)) ? ' <span class="best">' + STAR + 'Best seller</span>' : ''}</span><small class="base">${Core.money(it.price)}</small></label>`
-      + `<div class="opts"${on ? '' : ' hidden'}><label>₹ <input type="number" min="0" step="any" data-price value="${p ? p.price : it.price}" aria-label="Price of ${esc(it.name)} on this day"></label><label><input type="checkbox" data-sold${p && p.soldOut ? ' checked' : ''}> Sold out</label></div></li>`;
+      + `<div class="opts"${on ? '' : ' hidden'}><label>₹ <input type="text" inputmode="decimal" autocomplete="off" data-price value="${p ? p.price : it.price}" aria-label="Price of ${esc(it.name)} on this day"></label><label><input type="checkbox" data-sold${p && p.soldOut ? ' checked' : ''}> Sold out</label></div></li>`;
   }
   function renderPicks() {
     const list = pickerList(), specials = list.filter(i => !i.everyday), every = list.filter(i => i.everyday);
@@ -134,7 +135,7 @@
   function renderManage() {
     const active = state.items.filter(i => i.active).sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
     const hidden = state.items.filter(i => !i.active);
-    $('#manageList').innerHTML = active.map(i => `<li class="mrow" data-id="${esc(i.id)}"><input type="text" data-name value="${esc(i.name)}" maxlength="80" aria-label="Name"><input type="number" min="0" step="any" data-base value="${Number(i.price) || 0}" aria-label="Usual price of ${esc(i.name)}"><div class="mopts"><label><input type="checkbox" data-every${i.everyday ? ' checked' : ''}> Every day</label><button class="ghost hide" type="button" data-hide>Hide</button></div></li>`).join('');
+    $('#manageList').innerHTML = active.map(i => `<li class="mrow" data-id="${esc(i.id)}"><input type="text" data-name value="${esc(i.name)}" maxlength="80" aria-label="Name"><input type="text" inputmode="decimal" autocomplete="off" data-base value="${Number(i.price) || 0}" aria-label="Usual price of ${esc(i.name)}"><div class="mopts"><label><input type="checkbox" data-every${i.everyday ? ' checked' : ''}> Every day</label><button class="ghost hide" type="button" data-hide>Hide</button></div></li>`).join('');
     $('#hiddenList').innerHTML = hidden.map(i => `<li class="mrow hidden-row" data-id="${esc(i.id)}"><span>${esc(i.name)} · ${Core.money(i.price)}</span><button class="ghost" type="button" data-show>Show again</button></li>`).join('');
     show($('#hiddenTitle'), hidden.length > 0);
   }
@@ -153,7 +154,15 @@
   });
   $('#app').addEventListener('input', e => {
     const row = e.target.closest('.pick');
-    if (row && e.target.matches('[data-price]') && state.picks[row.dataset.id]) { state.picks[row.dataset.id].price = e.target.value; renderStatus(); }
+    if (row && e.target.matches('[data-price]') && state.picks[row.dataset.id]) {
+      const c = V.cleanPrice(e.target.value); if (c !== e.target.value) e.target.value = c;
+      state.picks[row.dataset.id].price = c; renderStatus();
+    }
+  });
+  $('#app').addEventListener('focusout', e => {                       // an empty price goes back to the item's usual price
+    const row = e.target.closest && e.target.closest('.pick');
+    if (!row || !e.target.matches('[data-price]') || !state.picks[row.dataset.id]) return;
+    if (V.priceError(e.target.value)) { const it = itemById(row.dataset.id); e.target.value = String(Number(it.price) || 0); state.picks[row.dataset.id].price = Number(it.price) || 0; renderStatus(); }
   });
 
   // ---------- day navigation ----------
@@ -200,16 +209,29 @@
   $('#copyLast').addEventListener('click', () => copyFrom(Core.addDays(state.dayKey, -7)));
 
   // ---------- add a new item ----------
+  const aName = $('#aName'), aPrice = $('#aPrice');
+  V.bind(aName, { clean: raw => V.cleanText(raw, V.MAX_ITEM_NAME) });
+  V.bind(aPrice, { clean: V.cleanPrice });
+  let addErrFor = null;
+  function addError(msg, box) {                                           // one message under the form, with the box it is about marked
+    $('#addErr').textContent = msg; addErrFor = msg ? box : null;
+    [aName, aPrice].forEach(i => { const bad = !!msg && i === box; i.classList.toggle('invalid', bad); i.setAttribute('aria-invalid', bad ? 'true' : 'false'); });
+    if (msg && box) box.focus();
+  }
+  aName.addEventListener('input', () => { if (addErrFor === aName && aName.value.trim()) addError('', null); });
+  aPrice.addEventListener('input', () => { if (addErrFor === aPrice && !V.priceError(aPrice.value)) addError('', null); });
   $('#addForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const err = $('#addErr'); err.textContent = '';
-    const name = $('#aName').value.trim(), raw = $('#aPrice').value, price = Number(raw);
-    if (!name) { err.textContent = 'Please type a name.'; return; }
-    if (raw === '' || !(price >= 0)) { err.textContent = 'Please enter a price.'; return; }
-    if (state.items.some(i => i.active && i.name.toLowerCase() === name.toLowerCase())) { err.textContent = 'That item is already in the list.'; return; }
+    const name = aName.value.trim();
+    if (!name) { addError('Please type a name.', aName); return; }
+    const priceMsg = V.priceError(aPrice.value);
+    if (priceMsg) { addError(priceMsg, aPrice); return; }
+    if (state.items.some(i => i.active && i.name.toLowerCase() === name.toLowerCase())) { addError('That item is already in the list.', aName); return; }
+    addError('', null);
+    const price = V.priceNumber(aPrice.value);
     const id = Core.makeItemId(Date.now()), everyday = $('#addForm [name=aKind]:checked').value === 'everyday';
     const data = { name, price, everyday, active: true, sort: Core.nextSort(state.items) };
-    try { await withTimeout(FB.setDoc(FB.doc(db, 'siteItems', id), data)); } catch (x) { err.textContent = problem(x); return; }
+    try { await withTimeout(FB.setDoc(FB.doc(db, 'siteItems', id), data)); } catch (x) { addError(problem(x), null); return; }
     state.items.push({ id, ...data }); state.picks[id] = { price, soldOut: false };
     $('#addForm').reset(); renderAll();
   });
@@ -220,6 +242,10 @@
     try { await withTimeout(FB.updateDoc(FB.doc(db, 'siteItems', id), patch)); Object.assign(it, patch); renderPicks(); renderStatus(); renderManage(); }
     catch (e) { say(problem(e), true); renderManage(); }
   }
+  $('#manage').addEventListener('input', e => {
+    if (e.target.matches('[data-base]')) { const c = V.cleanPrice(e.target.value); if (c !== e.target.value) e.target.value = c; }
+    else if (e.target.matches('[data-name]')) { const c = V.cleanText(e.target.value, V.MAX_ITEM_NAME); if (c !== e.target.value) e.target.value = c; }
+  });
   $('#manage').addEventListener('change', e => {
     const row = e.target.closest('.mrow'); if (!row) return;
     const id = row.dataset.id, it = itemById(id);
@@ -228,8 +254,8 @@
       if (!name) { e.target.value = it.name; return; }
       if (name !== it.name) saveItem(id, { name });
     } else if (e.target.matches('[data-base]')) {
-      const price = Number(e.target.value);
-      if (e.target.value === '' || !(price >= 0)) { e.target.value = it.price; return; }
+      const price = V.priceNumber(e.target.value);
+      if (V.priceError(e.target.value)) { e.target.value = it.price; return; }
       if (price !== it.price) saveItem(id, { price });
     } else if (e.target.matches('[data-every]')) saveItem(id, { everyday: e.target.checked });
   });

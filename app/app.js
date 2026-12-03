@@ -1,3 +1,4 @@
+const V = window.Validate;
 const ICONS = {"list": "<path d=\"M8 6h13M8 12h13M8 18h13\"/><path d=\"M3 6h.01M3 12h.01M3 18h.01\"/>", "download": "<path d=\"M12 4v11\"/><path d=\"M7 11l5 5 5-5\"/><path d=\"M5 20h14\"/>", "plus": "<path d=\"M12 5v14M5 12h14\"/>", "check": "<path d=\"M5 12.5l4.5 4.5L19 7\"/>", "minus": "<path d=\"M5 12h14\"/>", "x": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "back": "<path d=\"M19 12H5\"/><path d=\"M11 6l-6 6 6 6\"/>", "chev": "<path d=\"M6 9l6 6 6-6\"/>", "edit": "<path d=\"M4 20h4L19 9l-4-4L4 16z\"/>", "cal": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M8 3v4M16 3v4M4 10h16\"/>"};
 const ic = n => `<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const SEED = [
@@ -104,7 +105,7 @@ function makeDropdown(options, value, onChange) {
   return self;
 }
 
-const lineQty = l => Math.max(1, parseInt($('.qty', l).value, 10) || 1);
+const lineQty = l => V.clampQty($('.qty', l).value);
 function updateTotal() {
   let total = 0;
   document.querySelectorAll('#lines .line').forEach(l => {
@@ -135,13 +136,14 @@ function addLine(item) {
   row.appendChild(dd.root);
   const foot = document.createElement('div');
   foot.className = 'line-foot';
-  foot.innerHTML = `<div class="stepper"><button type="button" class="step" data-d="-1" aria-label="Decrease quantity">${ic('minus')}</button><input class="qty" type="number" min="1" value="${item.qty}" aria-label="Quantity"><button type="button" class="step" data-d="1" aria-label="Increase quantity">${ic('plus')}</button></div>
+  foot.innerHTML = `<div class="stepper"><button type="button" class="step" data-d="-1" aria-label="Decrease quantity">${ic('minus')}</button><input class="qty" type="number" min="1" max="99" value="${item.qty}" aria-label="Quantity"><button type="button" class="step" data-d="1" aria-label="Increase quantity">${ic('plus')}</button></div>
     <span class="lp"></span><button type="button" class="x" title="Remove item" aria-label="Remove item">${ic('x')}</button>`;
   foot.onclick = e => {
     const st = e.target.closest('.step');
-    if (st) { const q = $('.qty', row); q.value = Math.max(1, lineQty(row) + +st.dataset.d); updateTotal(); }
+    if (st) { const q = $('.qty', row); q.value = Math.max(1, Math.min(99, lineQty(row) + +st.dataset.d)); updateTotal(); }
   };
-  $('.qty', foot).oninput = updateTotal;
+  $('.qty', foot).oninput = e => { const c = V.cleanQty(e.target.value); if (c !== e.target.value) e.target.value = c; updateTotal(); };
+  $('.qty', foot).onchange = e => { e.target.value = V.clampQty(e.target.value); updateTotal(); };
   $('.x', foot).onclick = () => { closeDD(); row.remove(); updateTotal(); };
   row.appendChild(foot);
   $('#lines').appendChild(row);
@@ -158,7 +160,7 @@ function renderProducts() {
   cb.hidden = !copyable.length;
   if (copyable.length) cb.innerHTML = `${ic('cal')} ${state.prevMenu.week === Store.addWeeks(state.week, -1) ? "Copy last weekend's menu" : 'Copy menu from ' + Store.weekLabel(state.prevMenu.week)} <small>(${copyable.length} ${copyable.length === 1 ? 'item' : 'items'})</small>`;
   $('#plist').innerHTML = state.products.map(p => `<li><span class="pn">${esc(p.name)}</span>
-    <span class="pp"><span>₹</span><input type="number" min="0" step="any" value="${p.price}" data-id="${esc(p.id)}" aria-label="Price of ${esc(p.name)}"></span>
+    <span class="pp"><span>₹</span><input type="text" inputmode="decimal" autocomplete="off" value="${p.price}" data-id="${esc(p.id)}" aria-label="Price of ${esc(p.name)}"></span>
     <button data-id="${esc(p.id)}" data-del="1">Remove</button></li>`).join('') || '<li class="empty">No products yet</li>';
   // previous menu: every product ever added that is not on the menu right now
   const onMenu = new Set(state.products.map(p => p.name.toLowerCase()));
@@ -171,10 +173,27 @@ function renderProducts() {
 }
 $('#prodBtn').onclick = () => { renderProducts(); pdlg.showModal(); $('#pName').focus(); };
 $('#pClose').onclick = () => pdlg.close();
+// text boxes: cleaned while typing, with a message when something is missing
+V.bind($('#fName'), { clean: raw => V.cleanText(raw, V.MAX_NAME) });
+V.bind($('#fNotes'), { clean: raw => V.cleanText(raw, V.MAX_NOTE) });
+V.bind($('#pName'), { clean: raw => V.cleanText(raw, V.MAX_ITEM_NAME) });
+V.bind($('#pPrice'), { clean: V.cleanPrice });
+let pErrFor = null;
+function productError(msg, box) {
+  $('#pErr').textContent = msg; pErrFor = msg ? box : null;
+  [$('#pName'), $('#pPrice')].forEach(i => { const bad = !!msg && i === box; i.classList.toggle('invalid', bad); i.setAttribute('aria-invalid', bad ? 'true' : 'false'); });
+  if (msg && box) box.focus();
+}
+$('#pName').addEventListener('input', () => { if (pErrFor === $('#pName') && $('#pName').value.trim()) productError('', null); });
+$('#pPrice').addEventListener('input', () => { if (pErrFor === $('#pPrice') && !V.priceError($('#pPrice').value)) productError('', null); });
 $('#pform').onsubmit = async e => {
   e.preventDefault();
-  const n = $('#pName').value.trim(), price = Math.max(0, Number($('#pPrice').value) || 0);
-  if (n) { await store.upsertProduct({ name: n, price }); renderProducts(); }
+  const n = $('#pName').value.trim(), raw = $('#pPrice').value;
+  if (!n) { productError('Please type a product name.', $('#pName')); return; }
+  const msg = V.priceError(raw);
+  if (msg) { productError(msg, $('#pPrice')); return; }
+  productError('', null);
+  await store.upsertProduct({ name: n, price: V.priceNumber(raw) }); renderProducts();
   $('#pName').value = ''; $('#pPrice').value = ''; $('#pName').focus();
 };
 $('#plist').onclick = async e => {
@@ -190,9 +209,14 @@ $('#hlist').onclick = async e => {
 };
 $('#copyMenu').onclick = async () => { await store.copyPreviousMenu(); renderProducts(); };
 $('#histAll').onclick = async () => { await store.restoreAll(); renderProducts(); };
+$('#plist').oninput = e => {
+  const inp = e.target.closest('input[data-id]'); if (!inp) return;
+  const c = V.cleanPrice(inp.value); if (c !== inp.value) inp.value = c;
+};
 $('#plist').onchange = e => {
   const inp = e.target.closest('input[data-id]'); if (!inp) return;
-  store.setProductPrice(inp.dataset.id, Math.max(0, Number(inp.value) || 0));
+  if (V.priceError(inp.value)) { const p = state.products.find(x => x.id === inp.dataset.id); inp.value = p ? p.price : 0; return; }   // empty goes back to what it was
+  store.setProductPrice(inp.dataset.id, V.priceNumber(inp.value));
 };
 
 // The app's own question and warning windows (instead of the browser's confirm and alert boxes).

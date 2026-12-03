@@ -396,8 +396,10 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   assert.equal(await css('#addForm [type=radio]:checked', 'background-color'), 'rgb(255, 255, 255)');
   assert.match(await css('#addForm [type=radio]:checked', 'background-image'), /radial-gradient/);   // the dot
   assert.equal(await css('#addForm [type=radio]:not(:checked)', 'background-image'), 'none');
-  assert.equal(await css('[data-price]', 'appearance'), 'textfield');                           // no browser up/down arrows on prices
-  assert.equal(await css('#aPrice', 'appearance'), 'textfield'); assert.equal(await css('[data-base]', 'appearance'), 'textfield');
+  for (const sel of ['[data-price]', '#aPrice', '[data-base]']) {                               // prices are plain boxes (no browser up/down arrows) with a number keypad on phones
+    assert.equal(await p.locator(sel).first().getAttribute('type'), 'text', sel);
+    assert.equal(await p.locator(sel).first().getAttribute('inputmode'), 'decimal', sel);
+  }
   assert.equal(await css('#addBox summary', 'list-style-type'), 'none');                         // no browser triangle
   assert.notEqual(await css('#addBox summary', 'content', '::after'), 'none');                   // our own arrow instead
   await p.waitForTimeout(300);                                                                   // let the little turn-over animation finish
@@ -412,6 +414,52 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   assert.match(await css('.pick [data-on]:focus-visible', 'outline-width'), /^3px$/);
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/owner-controls.png' });
   await srv.close();
+  // 15. text boxes are checked as you type: prices, names, and a clear message when something is missing
+  ({ p, srv } = await open({ width: 1200 }));
+  await ready(p);
+  await p.click('#addBox summary');
+  const typed = async (sel, v) => { await p.fill(sel, ''); await p.locator(sel).pressSequentially(v); return p.inputValue(sel); };
+  assert.equal(await typed('#aPrice', '12.345'), '12.34');                                       // two decimals at most
+  assert.equal(await typed('#aPrice', '-5'), '5');                                                // no minus
+  assert.equal(await typed('#aPrice', 'abc'), '');
+  assert.equal(await typed('#aPrice', '123456789'), '12345');                                     // five whole digits at most
+  assert.equal(await typed('#aPrice', '1e5'), '15');
+  assert.equal(await typed('#aPrice', '1.2.3'), '1.23');
+  await p.fill('#aPrice', '1,200'); assert.equal(await p.inputValue('#aPrice'), '1200');
+  assert.equal(await typed('#aName', 'Brownie  Box'), 'Brownie Box');                             // double spaces collapse
+  await p.fill('#aName', 'x'.repeat(100)); assert.equal((await p.inputValue('#aName')).length, 80);
+  await p.fill('#aName', 'Brownie\u0007 Box'); assert.equal(await p.inputValue('#aName'), 'Brownie Box');
+  // a missing name or price says so under the box, and nothing is added
+  await p.fill('#aName', ''); await p.fill('#aPrice', ''); await p.click('#addForm [type=submit]');
+  assert.equal(await text(p, '#addErr'), 'Please type a name.');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'aName');
+  await p.fill('#aName', 'Plain Roll'); await p.click('#addForm [type=submit]');
+  assert.equal(await text(p, '#addErr'), 'Please enter a price.');
+  assert.equal(await p.getAttribute('#aPrice', 'aria-invalid'), 'true'); assert.equal(await p.locator('#aPrice.invalid').count(), 1);
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'aPrice');
+  await p.locator('#aPrice').pressSequentially('0');
+  assert.equal(await p.getAttribute('#aPrice', 'aria-invalid'), 'false');                         // the red goes away as soon as it is right
+  assert.equal(await p.evaluate(() => window.__server.count('siteItems')), 7);                    // still only the poster items
+  await p.click('#addForm [type=submit]');                                                        // a price of 0 is allowed
+  assert.equal(await p.locator('.pick', { hasText: 'Plain Roll' }).count(), 1);
+  assert.equal(await p.evaluate(() => [...window.__server.data].find(([k, v]) => v.name === 'Plain Roll')[1].price), 0);
+  // the price for one day: cleaned too, and an empty box goes back to the usual price when you leave it
+  const pr = p.locator('.pick', { hasText: 'Chicken Junglee Sandwich' }).locator('[data-price]');
+  assert.equal(await typed('.pick:has-text("Chicken Junglee Sandwich") [data-price]', '150.999'), '150.99');
+  await pr.fill(''); await pr.blur(); assert.equal(await pr.inputValue(), '60');
+  await pr.fill('abc'); assert.equal(await pr.inputValue(), '');
+  await pr.blur(); assert.equal(await pr.inputValue(), '60');
+  assert.equal(await text(p, '#status'), 'Draft · not posted yet');
+  // manage items: names and usual prices are cleaned and saved clean
+  const base = p.locator('#manageList .mrow', { has: p.locator('input[value="Custard Caramel"]') }).locator('[data-base]');
+  await base.fill('99999999'); assert.equal(await base.inputValue(), '99999'); await base.press('Tab');
+  await p.waitForFunction(() => window.__server.get('siteItems/seed-custard-caramel').price === 99999);
+  await base.fill(''); await base.press('Tab'); assert.equal(await base.inputValue(), '99999');         // empty: back to what it was
+  const nm = p.locator('#manageList [data-name]').first();
+  await nm.fill('y'.repeat(120)); assert.equal((await nm.inputValue()).length, 80);
+  await nm.fill('Chicken Junglee Sandwich');
+  await srv.close();
+
   // on a phone: big touch targets, and the pop-up always fits on the screen (even near the bottom of the page)
   ({ p, srv } = await open({ width: 360 }));
   await ready(p);

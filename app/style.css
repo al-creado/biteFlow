@@ -214,3 +214,8 @@ dialog.confirm p{margin:0 0 18px;font-size:15px;color:var(--text)}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;appearance:none;margin:0}
 *{scrollbar-width:thin;scrollbar-color:var(--mauve) transparent}
+
+/* messages under text boxes */
+.field-err{margin:0 0 10px;color:var(--danger);font-weight:600;font-size:13px}
+.field-err:empty{display:none}
+input.invalid,input.invalid:focus{border-color:var(--danger)}

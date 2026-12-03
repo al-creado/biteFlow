@@ -41,7 +41,7 @@ const { serve } = require('../helpers/serve.js');
   assert.equal(await p.locator('#plist li:not(.empty)').count(), 5);
   assert.equal(await p.inputValue('#plist li:has-text("Brownie") input'), '60');
   // a typo can be dropped from the previous menu for good
-  await p.fill('#pName', 'Typo item'); await p.press('#pName', 'Enter');
+  await p.fill('#pName', 'Typo item'); await p.fill('#pPrice', '1'); await p.press('#pPrice', 'Enter');
   await p.click('#plist li:has-text("Typo item") button[data-del]');
   await p.click('#hlist li:has-text("Typo item") button[data-forget]');
   assert.equal(await p.locator('#hlist li').count(), 0);
@@ -85,7 +85,8 @@ const { serve } = require('../helpers/serve.js');
   let natives = 0; p.on('dialog', d => { natives++; d.dismiss(); });
   const cd = p.locator('#cdlg[open]');
   await p.click('#prodBtn');
-  assert.equal(await p.locator('.pp input').first().evaluate(el => getComputedStyle(el).appearance), 'textfield');   // no browser arrows on price boxes
+  assert.equal(await p.locator('.pp input').first().getAttribute('type'), 'text');             // price boxes are plain boxes (no browser arrows) with a number keypad on phones
+  assert.equal(await p.locator('.pp input').first().getAttribute('inputmode'), 'decimal');
   await p.click('#pClose');
   // delete an order: Cancel and Escape keep it, Delete removes it
   await p.click('.col[data-status=delivered] [data-act=edit]');
@@ -124,6 +125,44 @@ const { serve } = require('../helpers/serve.js');
   await p.click('#clearBtn'); await p.click('#cYes'); assert.equal(await count('delivered'), 0);
   assert.equal(natives, 0, 'the browser\'s own dialogs were never used');
   assert.ok(await p.locator('#cdlg').evaluate(el => getComputedStyle(el).borderTopColor !== 'rgb(0, 0, 0)'), 'styled like the other windows');
+
+  // text boxes are checked as you type
+  await p.click('#newBtn');
+  await p.fill('#fName', 'x'.repeat(100)); assert.equal((await p.inputValue('#fName')).length, 60);
+  await p.fill('#fNotes', 'a\nb\tc'); assert.equal(await p.inputValue('#fNotes'), 'a b c');
+  await p.fill('#fNotes', 'z'.repeat(300)); assert.equal((await p.inputValue('#fNotes')).length, 200);
+  await p.fill('#fName', 'Table 4'); assert.equal(await p.inputValue('#fName'), 'Table 4');   // shop names like "Table 4" are fine here
+  await p.click('#lines .line .dd-btn'); await p.click('.dd-list:not([hidden]) li:nth-child(1)');
+  const q = p.locator('#lines .line .qty');
+  await q.fill('150'); await q.blur(); assert.equal(await q.inputValue(), '15');                // at most two digits
+  await q.fill('0'); await q.blur(); assert.equal(await q.inputValue(), '1');
+  await q.fill(''); await q.blur(); assert.equal(await q.inputValue(), '1');
+  await q.fill('7'); await p.click('#lines .step[data-d="1"]'); assert.equal(await q.inputValue(), '8');
+  await q.fill('99'); await p.click('#lines .step[data-d="1"]'); assert.equal(await q.inputValue(), '99');   // the plus stops at 99
+  await q.fill('1'); await p.click('#lines .step[data-d="-1"]'); assert.equal(await q.inputValue(), '1');      // and the minus at 1
+  await p.click('#cancelBtn');
+  // the menu: a missing name or price is explained, prices are cleaned and saved clean
+  await p.click('#prodBtn');
+  await p.fill('#pName', 'x'.repeat(120)); assert.equal((await p.inputValue('#pName')).length, 80);
+  await p.fill('#pName', ''); await p.click('#pform button');
+  assert.equal(await text('#pErr'), 'Please type a product name.');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'pName');
+  await p.fill('#pName', 'Plain Roll'); await p.click('#pform button');
+  assert.equal(await text('#pErr'), 'Please enter a price.');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'pPrice');
+  assert.equal(await p.getAttribute('#pPrice', 'aria-invalid'), 'true');
+  await p.locator('#pPrice').pressSequentially('60.456abc');
+  assert.equal(await p.inputValue('#pPrice'), '60.45');
+  assert.equal(await text('#pErr'), '');
+  await p.click('#pform button');
+  assert.equal(await p.inputValue('#plist li:has-text("Plain Roll") input'), '60.45');
+  const pp = p.locator('#plist li:has-text("Plain Roll") input');
+  await pp.fill('-12abc'); assert.equal(await pp.inputValue(), '12');
+  await pp.fill(''); await pp.blur(); assert.equal(await pp.inputValue(), '60.45');           // empty goes back to what it was
+  await pp.fill('80'); await pp.press('Tab');
+  await p.reload(); await p.click('#prodBtn');
+  assert.equal(await p.inputValue('#plist li:has-text("Plain Roll") input'), '80');
+  await p.click('#pClose');
 
   // local-only mode has no account: the Sign out button must really be hidden (not just have the hidden attribute)
   await p.click('#syncPill');
