@@ -394,27 +394,30 @@ $('#clearBtn').onclick = async () => {
 let drag = null, justDragged = false;
 const colAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.col[data-status]'); };
 const bin = $('#bin');
+let binHold = false;                                                       // the bin stays up while a ball is still falling into it
 const BIN_REACH = 95, BALL = 68;                                           // how close the card has to be for the bin to take it
-const nearBin = (x, y) => { const r = bin.getBoundingClientRect(); return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < BIN_REACH; };
-function paintDrag() {                                          // the column (or the bin) under the card lights up; near the bin the card crumples
-  const near = nearBin(drag.cx, drag.cy);
-  bin.classList.toggle('open', near);
-  if (near !== drag.ball) {                                     // near the bin the card scrunches into a paper ball (held by its middle); away from it, it opens out again
-    drag.ball = near; drag.ghost.classList.toggle('crumple', near);
-    drag.ghost.style.width = (near ? BALL : drag.w) + 'px'; drag.ghost.style.height = (near ? BALL : drag.h) + 'px';
-    drag.dx = near ? BALL / 2 : drag.dx0; drag.dy = near ? BALL / 2 : drag.dy0;
-    const g = drag.ghost; g.classList.add('snap'); setTimeout(() => g.classList.remove('snap'), 320);    // slide to the new grip point instead of jumping
-    drag.ghost.style.left = drag.cx - drag.dx + 'px'; drag.ghost.style.top = drag.cy - drag.dy + 'px';
+// Only transform and opacity are animated while dragging (the browser can do these on the graphics card), and the card is
+// moved with the `translate` property, so following the pointer never triggers layout.
+const moveTo = (el, x, y) => { el.style.translate = x + 'px ' + y + 'px'; };
+function paintDrag() {                                          // the column (or the bin) under the card lights up; near the bin the card scrunches into a paper ball
+  const near = Math.hypot(drag.cx - drag.bx, drag.cy - drag.by) < BIN_REACH;
+  if (near !== drag.near) {
+    drag.near = near; bin.classList.toggle('open', near);
+    drag.ghost.classList.toggle('crumple', near); drag.ball.classList.toggle('on', near);
   }
   const col = near ? null : colAt(drag.cx, drag.cy);
-  document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
-  if (col) col.classList.add('drop');
+  if (col !== drag.col) {
+    if (drag.col) drag.col.classList.remove('drop');
+    if (col) col.classList.add('drop');
+    drag.col = col;
+  }
 }
 function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   if (drag.ghost) drag.ghost.remove();
-  bin.hidden = true; bin.classList.remove('open', 'show');
+  if (drag.ball) drag.ball.remove();
+  if (!binHold) { bin.hidden = true; bin.classList.remove('open', 'show'); }
   document.querySelectorAll('.col.drop').forEach(c => c.classList.remove('drop'));
   document.querySelectorAll('.card.dragging').forEach(c => c.classList.remove('dragging'));
   document.body.classList.remove('dragging-card'); drag = null;
@@ -423,17 +426,21 @@ function startDrag() {
   const c = drag.card; const r = c.getBoundingClientRect();
   drag.on = true; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
   const g = c.cloneNode(true); g.classList.add('drag-ghost'); g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
-  drag.w = r.width; drag.h = r.height; drag.dx0 = drag.dx; drag.dy0 = drag.dy;
+  g.style.transformOrigin = drag.dx + 'px ' + drag.dy + 'px';         // when it scrunches it shrinks towards the point you are holding
   document.body.appendChild(g); drag.ghost = g;
+  const ball = document.createElement('div'); ball.className = 'paper-ball'; ball.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(ball); drag.ball = ball;
+  drag.cx = drag.x; drag.cy = drag.y; moveTo(g, drag.cx - drag.dx, drag.cy - drag.dy); moveTo(ball, drag.cx - BALL / 2, drag.cy - BALL / 2);
   c.classList.add('dragging'); document.body.classList.add('dragging-card');
-  bin.hidden = false; requestAnimationFrame(() => bin.classList.add('show'));
+  binHold = false; bin.hidden = false; requestAnimationFrame(() => bin.classList.add('show'));
+  drag.bx = innerWidth / 2; drag.by = innerHeight - 100 - 42;      // the bin sits fixed at the bottom centre (see .bin in style.css); it is still sliding in now, so do not measure it
+  drag.near = false; drag.col = null;
   const tick = () => {                                           // near the top or bottom edge the page scrolls, so a far column can be reached
     if (!drag || !drag.on) return;
-    if (drag.cy < 80) window.scrollBy(0, -14); else if (drag.cy > innerHeight - 80) window.scrollBy(0, 14);
-    paintDrag();
+    if (drag.cy < 80 || drag.cy > innerHeight - 80) { window.scrollBy(0, drag.cy < 80 ? -14 : 14); paintDrag(); }
     requestAnimationFrame(tick);
   };
-  drag.cx = drag.x; drag.cy = drag.y; requestAnimationFrame(tick);
+  requestAnimationFrame(tick);
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* not everywhere */ }
 }
 document.addEventListener('pointerdown', e => {
@@ -451,19 +458,28 @@ document.addEventListener('pointermove', e => {
     startDrag();
   }
   drag.cx = e.clientX; drag.cy = e.clientY;
-  drag.ghost.style.left = e.clientX - drag.dx + 'px'; drag.ghost.style.top = e.clientY - drag.dy + 'px';
+  moveTo(drag.ghost, drag.cx - drag.dx, drag.cy - drag.dy); moveTo(drag.ball, drag.cx - BALL / 2, drag.cy - BALL / 2);
   paintDrag();
 });
 document.addEventListener('pointerup', e => {
   if (!drag) return;
   if (drag.on) {
     const col = colAt(e.clientX, e.clientY), o = state.orders.find(x => x.id === drag.id);
-    if (o && nearBin(e.clientX, e.clientY)) {                     // let go over the bin: the crumpled card drops in and the order is deleted
-      const g = drag.ghost, r = bin.getBoundingClientRect(); drag.ghost = null;
-      g.classList.add('crumple', 'into-bin');                    // the ball drops straight down into the bin
-      g.style.left = r.left + r.width / 2 - BALL / 2 + 'px'; g.style.top = r.top + r.height / 2 - BALL / 2 + 'px';
-      setTimeout(() => bin.classList.add('shake'), 330);
-      setTimeout(() => { g.remove(); bin.classList.remove('shake'); }, 700);
+    if (o && drag.near) {                                         // let go over the bin: the paper ball drops in and the order is deleted
+      const ball = drag.ball; drag.ball = null;
+      const x0 = drag.cx - BALL / 2, y0 = drag.cy - BALL / 2, x1 = drag.bx - BALL / 2, y1 = drag.by - BALL / 2;
+      ball.classList.add('flying');
+      const fall = ball.animate([
+        { translate: x0 + 'px ' + y0 + 'px', scale: 1, rotate: '0deg', opacity: 1 },
+        { translate: x1 + 'px ' + (y1 - 46) + 'px', scale: 1.05, rotate: '140deg', opacity: 1, offset: .45, easing: 'cubic-bezier(.5,0,.9,.5)' },
+        { translate: x1 + 'px ' + (y1 + 6) + 'px', scale: .5, rotate: '300deg', opacity: 0 }
+      ], { duration: 620, easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'forwards' });
+      setTimeout(() => bin.classList.add('shake'), 400);
+      binHold = true;
+      fall.onfinish = () => {
+        ball.remove(); bin.classList.remove('shake', 'open', 'show');
+        setTimeout(() => { if (binHold) { bin.hidden = true; binHold = false; } }, 240);          // the bin slides away once the ball is in
+      };
       store.deleteOrder(o.id);
     } else if (col && o && col.dataset.status !== o.status) store.setStatus(o.id, col.dataset.status);
     justDragged = true; setTimeout(() => { justDragged = false; }, 0);
