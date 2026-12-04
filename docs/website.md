@@ -93,3 +93,8 @@ When you are signed in, biteFlow uses the same menu as the website:
 - **New order** is now for a *day*. It starts on today (or the Sunday of the weekend you are viewing) and you can change it. The dropdown lists that day's menu first (with that day's prices and "sold out"), then the other items marked "not on menu". A day you haven't planned offers every item at its usual price. The order goes into that day's weekend, and biteFlow switches to that weekend.
 - The first time you sign in after this update, your old weekend menus, Previous menu and anything already on an order are merged into the shared item list, once.
 - Signed-out (local only) use keeps the old weekend menu.
+
+## Remembered details and the owner link
+
+- **Name and phone are remembered on the customer's own phone** (browser storage on that device only, nothing in the database). They are filled in next time, with a "Not you? Clear" link under the phone box. The note is never remembered.
+- **Owner page link:** an "Owner page" button appears at the top of the customer page only when the browser is already signed in to biteFlow (same address, so signing in to biteFlow on your phone is enough). Customers never see it, and the customer page has no sign-in of its own.

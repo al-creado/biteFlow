@@ -14,6 +14,7 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
   client.deny = path => !!window.__denyPath && path === window.__denyPath;
   window.FB = Object.assign({}, client.fb, {
     initializeApp: () => ({}), getFirestore: () => client.db,
+    getAuth: () => ({}), onAuthStateChanged: (a, f) => { setTimeout(() => f(window.__authUser || null), 0); return () => {}; },
     setDoc: (ref, data) => {
       window.__record && window.__record(ref.path, JSON.parse(JSON.stringify(data)));
       window.__setDocCalls.push(ref.path);
@@ -305,6 +306,50 @@ const SEED = [
   ({ p, srv } = await open({ seed: SEED.concat([BEST]), denyPath: 'siteDays/best-sellers' }));
   assert.equal(await p.locator('.best').count(), 0);
   assert.equal(await p.locator('#everydayList .item').count(), 1);
+  await srv.close();
+
+  // 15. the customer's name and phone are remembered on their phone (never the note), and can be cleared
+  ({ p, srv, wa } = await open());
+  assert.equal(await p.locator('#savedBox').isVisible(), false);
+  await p.click('#specialList .item:nth-child(1) [data-add]');
+  await fillOrder(p, 'priya', '98765 43210', 'less spicy');
+  await p.click('#sendBtn'); await until(() => wa.length === 1);
+  const mem = JSON.parse(await p.evaluate(() => localStorage.getItem('amy-customer')));
+  assert.deepEqual(mem, { name: 'priya', phone: '9876543210' });                    // no note, nothing else
+  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
+  assert.equal(await p.inputValue('#fName'), 'priya'); assert.equal(await p.inputValue('#fPhone'), '9876543210');
+  assert.equal(await p.inputValue('#fNote'), '');
+  assert.equal(await text(p, '#phoneCount'), '10/10');
+  assert.equal(await p.locator('#savedBox').isVisible(), true);
+  await p.click('#specialList .item:nth-child(1) [data-add]'); await p.click('#sendBtn'); await until(() => wa.length === 2);   // second order: no typing
+  await p.click('#newOrder'); await p.click('#forgetBtn');
+  assert.equal(await p.inputValue('#fName'), ''); assert.equal(await p.inputValue('#fPhone'), '');
+  assert.equal(await p.evaluate(() => localStorage.getItem('amy-customer')), null);
+  assert.equal(await p.locator('#savedBox').isVisible(), false);
+  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
+  assert.equal(await p.inputValue('#fName'), '');
+  // junk in storage is cleaned (or ignored), and a blocked or broken storage never breaks the page
+  await p.evaluate(() => localStorage.setItem('amy-customer', JSON.stringify({ name: 'A1<b>x', phone: '+91 98765 43210 999' })));
+  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
+  assert.match(await p.inputValue('#fName'), /^[A-Za-z ]*$/); assert.ok((await p.inputValue('#fPhone')).length <= 10);
+  await p.evaluate(() => localStorage.setItem('amy-customer', '{not json'));
+  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])'); assert.equal(await p.inputValue('#fName'), '');
+  await srv.close();
+
+  // 16. the owner page link shows only on a phone where the owner is signed in; there is no sign-in on this page
+  ({ p, srv } = await open());
+  assert.equal(await p.locator('#ownerLink').isVisible(), false);
+  assert.equal(await p.locator('input[type=password], #loginForm').count(), 0);
+  await srv.close();
+  ({ p, srv } = await open({ seed: SEED }));
+  await p.evaluate(() => { window.__authUser = { email: 'owner@example.com' }; });
+  await p.addInitScript(() => { window.__authUser = { email: 'owner@example.com' }; });
+  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
+  await p.waitForSelector('#ownerLink', { state: 'visible' });
+  assert.equal(await p.getAttribute('#ownerLink', 'href'), 'owner.html');
+  assert.equal(await p.locator('input[type=password], #loginForm').count(), 0);
+  const ob = await p.locator('#ownerLink').boundingBox(); assert.ok(ob.height >= 40 && ob.x >= 0 && ob.x + ob.width <= 390);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
   await srv.close();
 
   assert.deepEqual(errs, []);

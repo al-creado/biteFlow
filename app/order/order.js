@@ -137,6 +137,7 @@
       if (!nameOk) $('#fName').focus(); else if (!phoneOk) $('#fPhone').focus();
       return;
     }
+    remember($('#fName').value.trim(), v.phone);
     state.sending = true;
     const btn = $('#sendBtn'); btn.disabled = true; $('span', btn).textContent = 'Opening WhatsApp…';
     const now = Date.now(), note = $('#fNote').value;
@@ -173,6 +174,31 @@
   const phoneBox = V.bind($('#fPhone'), { clean: V.cleanPhone, validate: V.phoneError, errorEl: $('#phoneErr'), counterEl: $('#phoneCount'), max: 10 });
   const noteBox = V.bind($('#fNote'), { clean: raw => V.cleanText(raw, V.MAX_NOTE), counterEl: $('#noteCount'), max: V.MAX_NOTE });
 
+  // ---------- remembered details (on this device only, never sent anywhere) ----------
+  const MEMORY_KEY = 'amy-customer';
+  function recall() {
+    try { const m = JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null'); return m && typeof m === 'object' ? m : null; } catch (e) { return null; }
+  }
+  function remember(name, phone) {
+    try { localStorage.setItem(MEMORY_KEY, JSON.stringify({ name, phone })); } catch (e) { /* private mode: just do not remember */ }
+    $('#savedBox').hidden = false;
+  }
+  function forget() {
+    try { localStorage.removeItem(MEMORY_KEY); } catch (e) { /* nothing to do */ }
+    for (const [sel, box] of [['#fName', nameBox], ['#fPhone', phoneBox]]) { $(sel).value = ''; box.reset(); }
+    $('#savedBox').hidden = true;
+  }
+  function prefill() {
+    const m = recall(); if (!m) return;
+    const name = V.cleanName(String(m.name || '')).trim(), phone = V.cleanPhone(String(m.phone || ''), '');
+    if (!name && !phone) return;
+    $('#fName').value = name; $('#fPhone').value = phone;
+    $('#fPhone').dispatchEvent(new Event('input', { bubbles: true }));          // refresh the 0/10 counter
+    $('#savedBox').hidden = false;
+  }
+  $('#forgetBtn').addEventListener('click', forget);
+  prefill();
+
   // ---------- wiring ----------
   $('#days').addEventListener('click', e => {
     const b = e.target.closest('[data-day]'); if (!b) return;
@@ -198,7 +224,12 @@
     state.dayKey = state.keys[0];
     renderAll();
     if (cfg && FB) {
-      try { db = FB.getFirestore(FB.initializeApp(cfg)); } catch (e) { db = null; }
+      try {
+        const app = FB.initializeApp(cfg);
+        db = FB.getFirestore(app);
+        // the owner link shows only where the owner is already signed in (e.g. on the owner's own phone); there is no sign-in here
+        if (FB.getAuth && FB.onAuthStateChanged) FB.onAuthStateChanged(FB.getAuth(app), u => { $('#ownerLink').hidden = !u; });
+      } catch (e) { db = db || null; }
     }
     if (db) {
       const [docs, best] = await Promise.all([Promise.all(state.keys.map(loadDay)), loadBest()]);
