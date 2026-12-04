@@ -393,10 +393,21 @@ $('#clearBtn').onclick = async () => {
 // drag a card to another column (mouse right away; touch after a short press so scrolling still works)
 let drag = null, justDragged = false;
 const colAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.col[data-status]'); };
+const bin = $('#bin');
+const BIN_REACH = 95;                                           // how close the card has to be for the bin to take it
+const nearBin = (x, y) => { const r = bin.getBoundingClientRect(); return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < BIN_REACH; };
+function paintDrag() {                                          // the column (or the bin) under the card lights up; near the bin the card crumples
+  const near = nearBin(drag.cx, drag.cy);
+  drag.ghost.classList.toggle('crumple', near); bin.classList.toggle('open', near);
+  const col = near ? null : colAt(drag.cx, drag.cy);
+  document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
+  if (col) col.classList.add('drop');
+}
 function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   if (drag.ghost) drag.ghost.remove();
+  bin.hidden = true; bin.classList.remove('open', 'show');
   document.querySelectorAll('.col.drop').forEach(c => c.classList.remove('drop'));
   document.querySelectorAll('.card.dragging').forEach(c => c.classList.remove('dragging'));
   document.body.classList.remove('dragging-card'); drag = null;
@@ -404,15 +415,14 @@ function endDrag() {
 function startDrag() {
   const c = drag.card; const r = c.getBoundingClientRect();
   drag.on = true; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
-  const g = c.cloneNode(true); g.classList.add('drag-ghost'); g.style.width = r.width + 'px';
+  const g = c.cloneNode(true); g.classList.add('drag-ghost'); g.style.width = r.width + 'px'; g.style.transformOrigin = drag.dx + 'px ' + drag.dy + 'px';   // it crumples around the point you hold
   document.body.appendChild(g); drag.ghost = g;
   c.classList.add('dragging'); document.body.classList.add('dragging-card');
+  bin.hidden = false; requestAnimationFrame(() => bin.classList.add('show'));
   const tick = () => {                                           // near the top or bottom edge the page scrolls, so a far column can be reached
     if (!drag || !drag.on) return;
     if (drag.cy < 80) window.scrollBy(0, -14); else if (drag.cy > innerHeight - 80) window.scrollBy(0, 14);
-    const col = colAt(drag.cx, drag.cy);
-    document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
-    if (col) col.classList.add('drop');
+    paintDrag();
     requestAnimationFrame(tick);
   };
   drag.cx = drag.x; drag.cy = drag.y; requestAnimationFrame(tick);
@@ -434,15 +444,19 @@ document.addEventListener('pointermove', e => {
   }
   drag.cx = e.clientX; drag.cy = e.clientY;
   drag.ghost.style.left = e.clientX - drag.dx + 'px'; drag.ghost.style.top = e.clientY - drag.dy + 'px';
-  const col = colAt(e.clientX, e.clientY);
-  document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
-  if (col) col.classList.add('drop');
+  paintDrag();
 });
 document.addEventListener('pointerup', e => {
   if (!drag) return;
   if (drag.on) {
     const col = colAt(e.clientX, e.clientY), o = state.orders.find(x => x.id === drag.id);
-    if (col && o && col.dataset.status !== o.status) store.setStatus(o.id, col.dataset.status);
+    if (o && nearBin(e.clientX, e.clientY)) {                     // let go over the bin: the crumpled card drops in and the order is deleted
+      const g = drag.ghost, r = bin.getBoundingClientRect(); drag.ghost = null;
+      g.classList.add('crumple', 'into-bin'); g.style.transformOrigin = '50% 50%';
+      g.style.left = r.left + r.width / 2 - g.offsetWidth / 2 + 'px'; g.style.top = r.top + r.height / 2 - g.offsetHeight / 2 + 'px';
+      bin.classList.add('shake'); setTimeout(() => { g.remove(); bin.classList.remove('shake'); }, 520);
+      store.deleteOrder(o.id);
+    } else if (col && o && col.dataset.status !== o.status) store.setStatus(o.id, col.dataset.status);
     justDragged = true; setTimeout(() => { justDragged = false; }, 0);
   }
   endDrag();

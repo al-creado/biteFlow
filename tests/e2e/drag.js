@@ -48,6 +48,32 @@ const { serve } = require('../helpers/serve.js');
   // 4. the buttons on a card still work (and do not start a drag)
   await p.locator('.col[data-status=new] .card [data-act=next]').first().click();
   assert.equal(await count('ready'), 1);
+  // 4b. drag to delete: a bin appears while dragging, the card crumples when it is close, and dropping on it deletes the order
+  assert.equal(await p.locator('#bin').isVisible(), false);
+  const before = await count('ready') + await count('new') + await count('delivered');
+  const bc = a2 => ({ x: a2.x + a2.width / 2, y: a2.y + a2.height / 2 });
+  let card = p.locator('.card').first(); let cb = await card.boundingBox();
+  await p.mouse.move(cb.x + 40, cb.y + cb.height / 2 - 14); await p.mouse.down(); await p.mouse.move(cb.x + 60, cb.y + 80, { steps: 5 });
+  assert.equal(await p.locator('#bin').isVisible(), true);
+  const bb = await p.locator('#bin').boundingBox(); assert.ok(bb.y + bb.height <= 800 && bb.x >= 0, 'the bin is on screen');
+  assert.equal(await p.locator('.drag-ghost.crumple').count(), 0);                      // far from the bin: the card is normal
+  await p.mouse.move(bc(bb).x, bc(bb).y - 200, { steps: 6 }); await p.mouse.move(bc(bb).x, bc(bb).y - 60, { steps: 6 });
+  assert.equal(await p.locator('.drag-ghost.crumple').count(), 1, 'the card crumples when it is close');
+  assert.equal(await p.locator('#bin.open').count(), 1, 'the bin lid opens');
+  await p.mouse.move(bc(bb).x + 400, bc(bb).y - 300, { steps: 6 });                      // moving away un-crumples it
+  assert.equal(await p.locator('.drag-ghost.crumple').count(), 0); assert.equal(await p.locator('#bin.open').count(), 0);
+  await p.keyboard.press('Escape'); await p.mouse.up();
+  assert.equal(await p.locator('#bin').isVisible(), false);
+  assert.equal(await count('ready') + await count('new') + await count('delivered'), before);   // Esc: nothing deleted
+  card = p.locator('.card').first(); cb = await card.boundingBox();
+  await p.mouse.move(cb.x + 40, cb.y + cb.height / 2 - 14); await p.mouse.down(); await p.mouse.move(cb.x + 60, cb.y + 80, { steps: 5 });
+  const b2 = await p.locator('#bin').boundingBox();
+  await p.mouse.move(bc(b2).x, bc(b2).y - 120, { steps: 8 }); await p.mouse.move(bc(b2).x, bc(b2).y, { steps: 6 });
+  await p.mouse.up();
+  await p.waitForFunction(() => document.querySelectorAll('.drag-ghost').length === 0, null, { timeout: 3000 });   // it flew into the bin
+  assert.equal(await count('ready') + await count('new') + await count('delivered'), before - 1);
+  assert.equal(await p.locator('#bin').isVisible(), false);
+
   // 5. it survives a reload (saved like any status change)
   await p.reload(); assert.equal(await count('ready'), 1);
   // 6. touch: a quick swipe still scrolls (no drag); a press-and-hold then move drags

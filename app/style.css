@@ -256,3 +256,17 @@ main .card{user-select:none;-webkit-user-select:none}
 /* day bar: the calendar button is just an icon */
 #wkJump.picker-btn{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
 #wkJump .pk-text{display:none}
+
+/* drag to delete: a bin at the bottom; the card crumples when it is close and drops in when let go */
+.bin{position:fixed;left:50%;bottom:100px;width:84px;height:84px;margin-left:-42px;z-index:85;border-radius:50%;background:var(--cream);color:var(--danger);border:3px solid var(--danger);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(120,50,80,.3);opacity:0;transform:translateY(40px) scale(.7);transition:opacity .18s,transform .22s cubic-bezier(.2,1.4,.4,1),background .15s;pointer-events:none}
+.bin.show{opacity:1;transform:none}
+.bin svg{width:48px;height:48px}
+.bin-lid{transform-origin:12px 18px;transition:transform .2s}
+.bin.open{background:#FFE3E0;transform:scale(1.18)}
+.bin.open .bin-lid{transform:rotate(-28deg) translateY(-2px)}
+.bin.shake{animation:binshake .45s}
+@keyframes binshake{0%,100%{transform:none}25%{transform:rotate(-8deg) scale(1.1)}60%{transform:rotate(6deg) scale(1.08)}}
+.drag-ghost{clip-path:polygon(0 0,25% 0,50% 0,75% 0,100% 0,100% 33%,100% 66%,100% 100%,75% 100%,50% 100%,25% 100%,0 100%,0 66%,0 33%);transition:transform .22s ease,filter .22s ease,clip-path .22s ease}
+.drag-ghost.crumple{transform:rotate(-9deg) scale(.42);filter:grayscale(.55) contrast(1.15) brightness(.97);clip-path:polygon(6% 4%,30% 14%,52% 2%,74% 12%,97% 6%,88% 34%,99% 62%,84% 96%,66% 84%,46% 99%,24% 86%,3% 94%,13% 64%,2% 36%)}
+.drag-ghost.into-bin{transition:left .42s cubic-bezier(.5,0,.8,.6),top .42s cubic-bezier(.4,-.2,.8,.5),transform .42s ease-in,opacity .42s .1s;transform:rotate(-30deg) scale(.08);opacity:0}
+@media (prefers-reduced-motion:reduce){.bin,.bin-lid,.drag-ghost{transition-duration:.01s}.bin.shake{animation:none}}
