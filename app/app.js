@@ -394,11 +394,18 @@ $('#clearBtn').onclick = async () => {
 let drag = null, justDragged = false;
 const colAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.col[data-status]'); };
 const bin = $('#bin');
-const BIN_REACH = 95;                                           // how close the card has to be for the bin to take it
+const BIN_REACH = 95, BALL = 64;                                           // how close the card has to be for the bin to take it
 const nearBin = (x, y) => { const r = bin.getBoundingClientRect(); return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < BIN_REACH; };
 function paintDrag() {                                          // the column (or the bin) under the card lights up; near the bin the card crumples
   const near = nearBin(drag.cx, drag.cy);
-  drag.ghost.classList.toggle('crumple', near); bin.classList.toggle('open', near);
+  bin.classList.toggle('open', near);
+  if (near !== drag.ball) {                                     // near the bin the card scrunches into a paper ball (held by its middle); away from it, it opens out again
+    drag.ball = near; drag.ghost.classList.toggle('crumple', near);
+    drag.ghost.style.width = (near ? BALL : drag.w) + 'px'; drag.ghost.style.height = (near ? BALL : drag.h) + 'px';
+    drag.dx = near ? BALL / 2 : drag.dx0; drag.dy = near ? BALL / 2 : drag.dy0;
+    const g = drag.ghost; g.classList.add('snap'); setTimeout(() => g.classList.remove('snap'), 320);    // slide to the new grip point instead of jumping
+    drag.ghost.style.left = drag.cx - drag.dx + 'px'; drag.ghost.style.top = drag.cy - drag.dy + 'px';
+  }
   const col = near ? null : colAt(drag.cx, drag.cy);
   document.querySelectorAll('.col.drop').forEach(c => { if (c !== col) c.classList.remove('drop'); });
   if (col) col.classList.add('drop');
@@ -415,7 +422,8 @@ function endDrag() {
 function startDrag() {
   const c = drag.card; const r = c.getBoundingClientRect();
   drag.on = true; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
-  const g = c.cloneNode(true); g.classList.add('drag-ghost'); g.style.width = r.width + 'px'; g.style.transformOrigin = drag.dx + 'px ' + drag.dy + 'px';   // it crumples around the point you hold
+  const g = c.cloneNode(true); g.classList.add('drag-ghost'); g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+  drag.w = r.width; drag.h = r.height; drag.dx0 = drag.dx; drag.dy0 = drag.dy;
   document.body.appendChild(g); drag.ghost = g;
   c.classList.add('dragging'); document.body.classList.add('dragging-card');
   bin.hidden = false; requestAnimationFrame(() => bin.classList.add('show'));
@@ -452,9 +460,10 @@ document.addEventListener('pointerup', e => {
     const col = colAt(e.clientX, e.clientY), o = state.orders.find(x => x.id === drag.id);
     if (o && nearBin(e.clientX, e.clientY)) {                     // let go over the bin: the crumpled card drops in and the order is deleted
       const g = drag.ghost, r = bin.getBoundingClientRect(); drag.ghost = null;
-      g.classList.add('crumple', 'into-bin'); g.style.transformOrigin = '50% 50%';
-      g.style.left = r.left + r.width / 2 - g.offsetWidth / 2 + 'px'; g.style.top = r.top + r.height / 2 - g.offsetHeight / 2 + 'px';
-      bin.classList.add('shake'); setTimeout(() => { g.remove(); bin.classList.remove('shake'); }, 520);
+      g.classList.add('crumple', 'into-bin');                    // the ball drops straight down into the bin
+      g.style.left = r.left + r.width / 2 - BALL / 2 + 'px'; g.style.top = r.top + r.height / 2 - BALL / 2 + 'px';
+      setTimeout(() => bin.classList.add('shake'), 330);
+      setTimeout(() => { g.remove(); bin.classList.remove('shake'); }, 700);
       store.deleteOrder(o.id);
     } else if (col && o && col.dataset.status !== o.status) store.setStatus(o.id, col.dataset.status);
     justDragged = true; setTimeout(() => { justDragged = false; }, 0);

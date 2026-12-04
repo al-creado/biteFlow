@@ -59,9 +59,15 @@ const { serve } = require('../helpers/serve.js');
   assert.equal(await p.locator('.drag-ghost.crumple').count(), 0);                      // far from the bin: the card is normal
   await p.mouse.move(bc(bb).x, bc(bb).y - 200, { steps: 6 }); await p.mouse.move(bc(bb).x, bc(bb).y - 60, { steps: 6 });
   assert.equal(await p.locator('.drag-ghost.crumple').count(), 1, 'the card crumples when it is close');
+  await p.waitForTimeout(450);
+  const ball = await p.locator('.drag-ghost').boundingBox();
+  assert.ok(ball.width < 100 && ball.height < 100 && Math.abs(ball.width - ball.height) < 6, 'it has become a small ball: ' + JSON.stringify(ball));
+  assert.equal(await p.locator('.drag-ghost').evaluate(e => getComputedStyle(e.firstElementChild).opacity), '0');   // the writing is gone
   assert.equal(await p.locator('#bin.open').count(), 1, 'the bin lid opens');
   await p.mouse.move(bc(bb).x + 400, bc(bb).y - 300, { steps: 6 });                      // moving away un-crumples it
   assert.equal(await p.locator('.drag-ghost.crumple').count(), 0); assert.equal(await p.locator('#bin.open').count(), 0);
+  await p.waitForTimeout(450);
+  assert.ok((await p.locator('.drag-ghost').boundingBox()).width > 200, 'and opens back out into the card');
   await p.keyboard.press('Escape'); await p.mouse.up();
   assert.equal(await p.locator('#bin').isVisible(), false);
   assert.equal(await count('ready') + await count('new') + await count('delivered'), before);   // Esc: nothing deleted
