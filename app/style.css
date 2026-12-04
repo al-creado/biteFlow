@@ -252,3 +252,7 @@ main .card{user-select:none;-webkit-user-select:none}
 .pl-bar{gap:10px}.pl-sp{flex:1}
 .pl-link{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:22px;background:#fff;color:var(--text);font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}
 @media(max-width:520px){.pl-link{padding:0 10px;font-size:13px}.pl-bar b{letter-spacing:.12em}}
+
+/* day bar: the calendar button is just an icon */
+#wkJump.picker-btn{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
+#wkJump .pk-text{display:none}

@@ -9,6 +9,7 @@ const memStorage = (init) => {
 const SEED = [{ name: 'Croquette', price: 100 }, { name: 'Sandwich', price: 75 }];
 const FIXED = new Date(2026, 10, 21, 12, 0).getTime();      // Saturday 21 Nov 2026
 const WEEK = '2026-11-22', PREV = '2026-11-15', NEXT = '2026-11-29';
+const TODAY = '2026-11-21', TOMORROW = '2026-11-22';      // FIXED is Saturday 21 Nov: the board opens on that day
 const mk = (init, now = FIXED) => Store.createLocalStore({ storage: memStorage(init), seed: SEED, now: () => now });
 const last = () => { let s; return { cb: x => { s = x; }, get: () => s }; };
 
@@ -107,7 +108,7 @@ test('cloud addOrder from two stores gets distinct numbers', async () => {
   await tick(10);
   assert.deepEqual(A.snap().orders.map(o => o.num), [1, 2]);
   assert.ok(A.snap().orders.every(o => !o.provisional));
-  assert.equal(server.get('meta/counter-' + WEEK).next, 3);
+  assert.equal(server.get('meta/dcounter-' + TODAY).next, 3);
   assert.ok(a.id !== b.id);
 });
 
@@ -157,7 +158,7 @@ test('cloud counter catches up after reconnect (next >= highest number + 1)', as
   await A.store.addOrder({ name: 'off2', items: [item()], notes: '' });
   A.client.setOnline(true); await tick(8);
   assert.equal(server.count('orders'), 3);
-  assert.ok(server.get('meta/counter-' + WEEK).next >= 4, 'counter was ' + JSON.stringify(server.get('meta/counter-' + WEEK)));
+  assert.ok(server.get('meta/dcounter-' + TODAY).next >= 4, 'counter was ' + JSON.stringify(server.get('meta/dcounter-' + TODAY)));
   const nxt = await A.store.addOrder({ name: 'after', items: [item()], notes: '' }); await tick(10);
   assert.equal(A.snap().orders.find(x => x.name === 'after').num, 4);
 });
@@ -214,7 +215,7 @@ test('import into an empty cloud keeps legacy order numbers and sets the counter
   const r = await A.store.importLegacy(legacyData()); await tick();
   assert.deepEqual(r, { orders: 2, products: 2 });
   assert.deepEqual(A.snap().orders.map(o => o.num), [3, 4]);
-  assert.ok(server.get('meta/counter-' + WEEK).next >= 5);
+  assert.ok(server.get('meta/dcounter-' + TODAY).next >= 5);
   const next = await A.store.addOrder({ name: 'new', items: [item()], notes: '' });
   assert.equal(next.num, 5);
 });
@@ -226,7 +227,7 @@ test('import into a cloud that already has orders renumbers the imported ones fr
   await A.store.importLegacy(legacyData()); await tick();
   const byName = Object.fromEntries(A.snap().orders.map(o => [o.name, o.num]));
   assert.deepEqual([byName.existing, byName.existing2, byName.A, byName.B], [1, 2, 3, 4]);
-  assert.ok(server.get('meta/counter-' + WEEK).next >= 5);
+  assert.ok(server.get('meta/dcounter-' + TODAY).next >= 5);
 });
 
 test('import adds the device\'s products to the shared item list, merged by name without caring about capitals', async () => {
@@ -272,7 +273,7 @@ test('an order numbered offline is renumbered after reconnect when another devic
   const nums = A.snap().orders.map(o => o.num).sort();
   assert.deepEqual(nums, [1, 2, 3]);
   assert.ok(A.snap().orders.every(o => !o.provisional));
-  assert.ok(server.get('meta/counter-' + WEEK).next >= 4);
+  assert.ok(server.get('meta/dcounter-' + TODAY).next >= 4);
 });
 
 test('cloud store status follows connectivity even when no document changes (needs metadata events)', async () => {
@@ -379,32 +380,43 @@ test('addWeeks and weekLabel work on weekend keys', () => {
   assert.equal(Store.weekLabel(WEEK), 'Sun 22 Nov');
 });
 
-test('local store: orders belong to the selected weekend and numbers restart each weekend', async () => {
+test('local store: the board shows one day, and numbers restart each day', async () => {
   const s = mk(); const l = last(); s.subscribe(l.cb);
-  assert.equal(l.get().week, WEEK); assert.equal(l.get().currentWeek, WEEK);
+  assert.equal(l.get().day, TODAY); assert.equal(l.get().currentDay, TODAY); assert.equal(l.get().week, WEEK);
   const a = await s.addOrder({ name: 'A', items: [item()], notes: '' });
   const b = await s.addOrder({ name: 'B', items: [item()], notes: '' });
-  assert.deepEqual([a.num, b.num], [1, 2]); assert.equal(a.week, WEEK);
-  s.setWeek(NEXT);
-  assert.equal(l.get().week, NEXT); assert.equal(l.get().orders.length, 0);
-  const c = await s.addOrder({ name: 'C', items: [item()], notes: '' });
-  assert.equal(c.num, 1); assert.equal(c.week, NEXT);
-  s.setWeek(WEEK);
-  assert.deepEqual(l.get().orders.map(o => o.name), ['A', 'B']);
+  assert.deepEqual([a.num, b.num], [1, 2]); assert.equal(a.forDate, TODAY); assert.equal(a.week, WEEK);
+  s.setDay(TOMORROW);
+  assert.equal(l.get().day, TOMORROW); assert.equal(l.get().orders.length, 0);
+  const c = await s.addOrder({ name: 'C', items: [item()], notes: '' });                      // goes to the day on screen
+  assert.equal(c.num, 1); assert.equal(c.forDate, TOMORROW);
+  const d = await s.addOrder({ name: 'D', items: [item()], notes: '', forDate: TODAY });      // or the day it is told
+  assert.equal(d.num, 3); assert.equal(d.forDate, TODAY);
+  s.setDay(TODAY);
+  assert.deepEqual(l.get().orders.map(o => o.name), ['A', 'B', 'D']);
+  s.setDay('not a day'); assert.equal(l.get().day, TODAY);                                     // junk is ignored
 });
 
-test('local store: every weekend has its own menu, and the weekends list summarises orders and totals', async () => {
+test('local store: clear delivered only clears the day on screen', async () => {
+  const s = mk(); const l = last(); s.subscribe(l.cb);
+  const a = await s.addOrder({ name: 'A', items: [item()], notes: '' }); await s.setStatus(a.id, 'delivered');
+  const b = await s.addOrder({ name: 'B', items: [item()], notes: '', forDate: TOMORROW }); await s.setStatus(b.id, 'delivered');
+  await s.clearDelivered(); assert.equal(l.get().orders.length, 0);
+  s.setDay(TOMORROW); assert.equal(l.get().orders.length, 1);
+});
+
+test('local store: every weekend has its own menu (the one the day on screen falls in), and the days list summarises orders and totals', async () => {
   const s = mk(); const l = last(); s.subscribe(l.cb);
   await s.addOrder({ name: 'A', items: [item('Croquette', 2, 100)], notes: '' });
-  s.setWeek(NEXT);
+  s.setDay(NEXT);
   assert.deepEqual(l.get().products, []);                               // nothing on next weekend's menu yet
   await s.upsertProduct({ name: 'Brownie', price: 60 });
   assert.deepEqual(l.get().products.map(p => p.name), ['Brownie']);
-  s.setWeek(WEEK);
+  s.setDay(TODAY);
   assert.deepEqual(l.get().products.map(p => p.name).sort(), ['Croquette', 'Sandwich']);
-  const w = Object.fromEntries(l.get().weeks.map(x => [x.key, x]));
-  assert.deepEqual([w[WEEK].orders, w[WEEK].total], [1, 200]);
-  assert.deepEqual(l.get().weeks.map(x => x.key), [NEXT, WEEK]);        // newest first
+  const d = Object.fromEntries(l.get().days.map(x => [x.key, x]));
+  assert.deepEqual([d[TODAY].orders, d[TODAY].total], [1, 200]);
+  assert.deepEqual(l.get().days.map(x => x.key), [TODAY]);               // days with orders, plus today and the day on screen
 });
 
 test('local store: copyPreviousMenu copies the latest earlier menu once, keeping price and colour', async () => {
@@ -423,9 +435,10 @@ test('local store: data saved before weekends are placed by order date, and the 
     orders: [{ id: 1, num: 3, status: 'delivered', created: sat(2026, 11, 10), name: 'Past', notes: '', items: [{ name: 'Old Item', qty: 1, price: 5 }] },
              { id: 2, num: 4, status: 'new', created: sat(2026, 11, 19), name: 'Now', notes: '', items: [{ name: 'Old Item', qty: 2, price: 5 }] }] };
   const s = mk({ 'biteflow.v1': JSON.stringify(old) }); const l = last(); s.subscribe(l.cb);
+  s.setDay('2026-11-19');
   assert.deepEqual(l.get().orders.map(o => o.name), ['Now']);
   assert.deepEqual(l.get().products.map(p => p.name), ['Old Item']);
-  s.setWeek('2026-11-15');
+  s.setDay('2026-11-10');
   assert.deepEqual(l.get().orders.map(o => o.name), ['Past']);
   assert.equal(l.get().orders[0].num, 3);                                // old numbers are kept
 });
@@ -440,46 +453,48 @@ test('local store: a product removed from this weekend stays in the previous men
   assert.deepEqual(l.get().products.map(p => [p.name, p.week]), [['Croquette', NEXT]]);
 });
 
-test('cloud: order numbers restart for each weekend and each weekend has its own counter', async () => {
+test('cloud: order numbers restart for each day and each day has its own counter', async () => {
   const server = createFakeServer(); const A = cloud(server); await tick();
   await A.store.addOrder({ name: 'a1', items: [item()], notes: '' });
   await A.store.addOrder({ name: 'a2', items: [item()], notes: '' }); await tick(10);
-  A.store.setWeek(NEXT); await tick();
+  A.store.setDay(TOMORROW); await tick();
   const n1 = await A.store.addOrder({ name: 'n1', items: [item()], notes: '' }); await tick(10);
-  assert.equal(n1.num, 1); assert.equal(n1.week, NEXT);
-  assert.equal(server.get('meta/counter-' + WEEK).next, 3);
-  assert.equal(server.get('meta/counter-' + NEXT).next, 2);
-  A.store.setWeek(WEEK); await tick();
+  assert.equal(n1.num, 1); assert.equal(n1.forDate, TOMORROW);
+  assert.equal(server.get('meta/dcounter-' + TODAY).next, 3);
+  assert.equal(server.get('meta/dcounter-' + TOMORROW).next, 2);
+  A.store.setDay(TODAY); await tick();
   assert.deepEqual(A.snap().orders.map(o => o.num), [1, 2]);
+  assert.deepEqual(A.snap().days.map(x => [x.key, x.orders]), [[TOMORROW, 1], [TODAY, 2]]);
 });
 
-test('cloud: two devices adding to the same weekend still get different numbers', async () => {
+test('cloud: two devices adding to the same day still get different numbers', async () => {
   const server = createFakeServer(); const A = cloud(server), B = cloud(server); await tick();
   await Promise.all([A.store.addOrder({ name: 'A', items: [item()], notes: '' }), B.store.addOrder({ name: 'B', items: [item()], notes: '' })]);
   await tick(12);
   assert.deepEqual(A.snap().orders.map(o => o.num), [1, 2]);
-  assert.ok(A.snap().orders.every(o => !o.provisional && o.week === WEEK));
+  assert.ok(A.snap().orders.every(o => !o.provisional && o.week === WEEK && o.forDate === TODAY));
 });
 
-test('cloud: orders without a weekend (saved before this feature) are placed by date and numbering continues in that weekend', async () => {
+test('cloud: orders without a day (saved before this feature) are placed by the date they were made and numbering continues that day', async () => {
   const server = createFakeServer();
   server.data.set('orders/o1', { num: 7, status: 'delivered', created: sat(2026, 11, 10), name: 'Past', notes: '', items: [] });
   server.data.set('orders/o2', { num: 8, status: 'new', created: sat(2026, 11, 19), name: 'Now', notes: '', items: [] });
   const A = cloud(server); await tick();
+  A.store.setDay('2026-11-19'); await tick();
   assert.deepEqual(A.snap().orders.map(o => o.name), ['Now']);
   const o = await A.store.addOrder({ name: 'next', items: [item()], notes: '' }); await tick(10);
   assert.equal(A.snap().orders.find(x => x.name === 'next').num, 9);
-  A.store.setWeek('2026-11-15'); await tick();
+  A.store.setDay('2026-11-10'); await tick();
   assert.deepEqual(A.snap().orders.map(x => x.num), [7]);
 });
 
-test('cloud: a number picked offline uses the highest number of that weekend', async () => {
+test('cloud: a number picked offline uses the highest number of that day', async () => {
   const server = createFakeServer(); const A = cloud(server); await tick();
   await A.store.addOrder({ name: '1', items: [item()], notes: '' }); await tick(10);
-  A.store.setWeek(NEXT); await tick();
+  A.store.setDay(TOMORROW); await tick();
   A.client.setOnline(false); await tick();
-  const o = await A.store.addOrder({ name: 'offline next weekend', items: [item()], notes: '' });
-  assert.equal(o.num, 1);                                                  // not 2: it belongs to the other weekend
+  const o = await A.store.addOrder({ name: 'offline next day', items: [item()], notes: '' });
+  assert.equal(o.num, 1);                                                  // not 2: it belongs to the other day
 });
 
 
@@ -516,31 +531,31 @@ test('local store adds products from past orders to the previous menu once, and 
 });
 
 // ---------- orders that arrive from the website ----------
-const websiteOrder = (week, name, over = {}) => ({
-  status: 'new', provisional: true, num: 0, source: 'website', created: FIXED, forDate: week === WEEK ? '2026-12-03' : '2026-12-10', week,
+const websiteOrder = (day, name, over = {}) => ({
+  status: 'new', provisional: true, num: 0, source: 'website', created: FIXED, forDate: day, week: Store.weekKeyOf(new Date(day + 'T12:00:00').getTime()),
   name, phone: '9876543210', notes: 'Website order', items: [{ name: 'Sandwich', qty: 2, price: 60 }], ...over
 });
 
-test('a website order (number 0, provisional) gets the next number of its weekend when biteFlow is open', async () => {
+test('a website order (number 0, provisional) gets the next number of its day when biteFlow is open', async () => {
   const server = createFakeServer();
-  server.data.set('orders/o4', { num: 4, status: 'new', created: FIXED, week: WEEK, name: 'Existing', notes: '', items: [] });
-  server.data.set('meta/counter-' + WEEK, { next: 5 });
-  server.data.set('orders/web-1', websiteOrder(WEEK, 'Priya'));
-  server.data.set('orders/web-2', websiteOrder(WEEK, 'Ravi', { created: FIXED + 1000 }));
-  server.data.set('orders/web-3', websiteOrder(NEXT, 'Next weekend', { forDate: '2026-12-10' }));
+  server.data.set('orders/o4', { num: 4, status: 'new', created: FIXED, forDate: TODAY, week: WEEK, name: 'Existing', notes: '', items: [] });
+  server.data.set('meta/dcounter-' + TODAY, { next: 5 });
+  server.data.set('orders/web-1', websiteOrder(TODAY, 'Priya'));
+  server.data.set('orders/web-2', websiteOrder(TODAY, 'Ravi', { created: FIXED + 1000 }));
+  server.data.set('orders/web-3', websiteOrder(TOMORROW, 'Next day'));
   const A = cloud(server); await tick(14);
   const byName = Object.fromEntries(A.snap().orders.map(o => [o.name, o]));
   assert.deepEqual([byName.Priya.num, byName.Ravi.num], [5, 6]);                       // in the order they were placed
   assert.ok(A.snap().orders.every(o => !o.provisional));
   assert.equal(byName.Priya.source, 'website'); assert.equal(byName.Priya.phone, '9876543210');   // the extra fields survive
-  assert.equal(server.get('meta/counter-' + WEEK).next, 7);
-  A.store.setWeek(NEXT); await tick();
-  assert.deepEqual(A.snap().orders.map(o => [o.name, o.num]), [['Next weekend', 1]]);   // another weekend counts on its own
+  assert.equal(server.get('meta/dcounter-' + TODAY).next, 7);
+  A.store.setDay(TOMORROW); await tick();
+  assert.deepEqual(A.snap().orders.map(o => [o.name, o.num]), [['Next day', 1]]);   // another day counts on its own
 });
 
 test('a website order that arrives while biteFlow is open is numbered too, and the owner can change or delete it', async () => {
   const server = createFakeServer(); const A = cloud(server); await tick();
-  server.data.set('orders/web-late', websiteOrder(WEEK, 'Late')); server.notify(); await tick(14);
+  server.data.set('orders/web-late', websiteOrder(TODAY, 'Late')); server.notify(); await tick(14);
   assert.equal(A.snap().orders[0].num, 1);
   await A.store.setStatus('web-late', 'ready'); await A.store.deleteOrder('web-late'); await tick();
   assert.equal(A.snap().orders.length, 0);
@@ -606,15 +621,23 @@ test('cloud store shows the shared items as its products and keeps the days for 
   assert.deepEqual(A.snap().history, []); assert.equal(A.snap().prevMenu, null);
 });
 
-test('an order made for a day belongs to that day\'s weekend and is numbered there', async () => {
+test('an order made for a day belongs to that day and is numbered there', async () => {
   const server = createFakeServer(); const A = cloud(server); await tick();
-  const o = await A.store.addOrder({ name: 'A', items: [item()], notes: '', forDate: '2026-12-10' });          // Thursday of the following week
+  const o = await A.store.addOrder({ name: 'A', items: [item()], notes: '', forDate: '2026-12-10' });          // Thursday of a later week
   assert.equal(o.forDate, '2026-12-10'); assert.equal(o.week, '2026-12-13');
   await tick(10);
-  A.store.setWeek('2026-12-13'); await tick();
+  assert.equal(A.snap().orders.length, 0);                                                                    // the board is still on today
+  A.store.setDay('2026-12-10'); await tick();
   assert.deepEqual(A.snap().orders.map(x => [x.name, x.num, x.forDate]), [['A', 1, '2026-12-10']]);
-  const same = await A.store.addOrder({ name: 'B', items: [item()], notes: '' });                              // no day given: the weekend being viewed
-  assert.equal(same.week, '2026-12-13'); assert.equal(same.forDate, undefined);
+  const same = await A.store.addOrder({ name: 'B', items: [item()], notes: '' });                              // no day given: the day on screen
+  assert.equal(same.forDate, '2026-12-10'); assert.equal(same.num, 2);
+});
+
+test('day helpers', () => {
+  assert.equal(Store.dayKeyOf(FIXED), TODAY);
+  assert.equal(Store.addDays(TODAY, 1), TOMORROW); assert.equal(Store.addDays('2026-12-31', 1), '2027-01-01'); assert.equal(Store.addDays('2026-03-01', -1), '2026-02-28');
+  assert.equal(Store.dayLabel(TODAY), 'Sat 21 Nov');
+  assert.ok(Store.isDayKey('2026-11-21') && !Store.isDayKey('2026-1-21') && !Store.isDayKey(''));
 });
 
 test('products from biteFlow\'s own menus and previous menu are added to the shared items once', async () => {

@@ -129,7 +129,7 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
   t.srv.close();
 
   // 8. orders from the website: shown as "New" with a Website chip until numbered, then #n; the owner can still edit them
-  const WEEKKEY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + (7 - d.getDay()) % 7); const p2 = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); })();
+  const WEEKKEY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); const p2 = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); })();
   const webOrder = { status: 'new', provisional: true, num: 0, source: 'website', created: Date.now(), forDate: WEEKKEY, week: WEEKKEY, name: 'Priya', phone: '9876543210', notes: 'Website order for Thu 3 Dec · 98765 43210', items: [{ name: 'Chicken Mayo Sandwich', qty: 2, price: 60 }] };
   const web = async hang => {
     const srv2 = await serve({ 'firebase-config.js': "window.FIREBASE_CONFIG = {apiKey:'k', projectId:'p'};", 'vendor/firebase.js': STUB });

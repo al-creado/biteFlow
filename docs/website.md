@@ -13,7 +13,7 @@ Two pages that share biteFlow's Firebase project (`bite-flow`), sign-in and free
 3. Orders for a day close after its cut-off (9:00 am unless the owner sets another time). This is enforced in the browser only.
 4. **Order on WhatsApp** opens WhatsApp (`wa.me/919819902286`) with the order typed out. A copy is also written to the `orders` collection as a normal biteFlow order. The copy is saved first, but WhatsApp opens after at most 2.5 seconds, and a failed or slow save never stops it.
 5. In biteFlow the order shows in the **New** column with a **Website** chip and the label "New" until any signed-in biteFlow device is open and synced; it then gets its real number from its weekend's counter, like every other order. The day and phone number are in the order's notes.
-6. An order for Thursday 3 Dec lands in the weekend of Sunday 6 Dec (`week` is the Sunday that ends its Monday-Sunday week). That is intended.
+6. An order for Thursday 3 Dec shows on biteFlow's Thursday 3 Dec board and is numbered from that day's own counter.
 
 ## Best sellers
 
@@ -89,8 +89,8 @@ Online payment, food photos (items show a striped tile with a bow), a custom dom
 
 When you are signed in, biteFlow uses the same menu as the website:
 
-- **Daily menu** (the button on the weekend bar) opens the same planner as `order/owner.html`, inside biteFlow. Items you add there are what you pick from when taking an order, and items are shared both ways.
-- **New order** is now for a *day*. It starts on today (or the Sunday of the weekend you are viewing) and you can change it. The dropdown lists that day's menu first (with that day's prices and "sold out"), then the other items marked "not on menu". A day you haven't planned offers every item at its usual price. The order goes into that day's weekend, and biteFlow switches to that weekend.
+- **Daily menu** (the button on the day bar) opens the same planner as `order/owner.html`, inside biteFlow. Items you add there are what you pick from when taking an order, and items are shared both ways.
+- **New order** is now for a *day*. It starts on the day on the board and you can change it (the board then jumps to that day). The dropdown lists that day's menu first (with that day's prices and "sold out"), then the other items marked "not on menu". A day you haven't planned offers every item at its usual price. The order goes into that day's weekend, and biteFlow switches to that weekend.
 - The first time you sign in after this update, your old weekend menus, Previous menu and anything already on an order are merged into the shared item list, once.
 - Signed-out (local only) use keeps the old weekend menu.
 
@@ -98,3 +98,7 @@ When you are signed in, biteFlow uses the same menu as the website:
 
 - **Name and phone are remembered on the customer's own phone** (browser storage on that device only, nothing in the database). They are filled in next time, with a "Not you? Clear" link under the phone box. The note is never remembered.
 - **Owner page link:** an "Owner page" button appears at the top of the customer page only when the browser is already signed in to biteFlow (same address, so signing in to biteFlow on your phone is enough). Customers never see it, and the customer page has no sign-in of its own.
+
+## The board is daily
+
+biteFlow shows one day at a time. Use the arrows, the list under the date, or the calendar button to move between days. Order numbers restart at #1 each day; Orders, Total, Clear delivered and Export to Excel all cover the day on screen. Old orders keep their numbers.

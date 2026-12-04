@@ -1,8 +1,9 @@
 /* Data layer. All reads/writes go through a store (local or cloud).
    UMD: module.exports in node (tests), window.Store in the browser.
 
-   Orders belong to a "weekend": the Sunday (delivery day) they are for. Each weekend has its own menu
-   (products) and its own order numbers. The store always exposes ONE selected weekend in its snapshot. */
+   Orders belong to a DAY ('YYYY-MM-DD'): the day they are for (`forDate`, or the day they were created for older orders).
+   Each day has its own order numbers; the board always shows ONE selected day. The local (device only) menu is still kept
+   per weekend (the Sunday ending the week the selected day is in); signed in, the menu is the shared daily menu. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Store = factory();
@@ -29,6 +30,13 @@
   function addWeeks(key, n) { const d = parseKey(key); d.setDate(d.getDate() + 7 * n); return fmtDate(d); }
   function weekLabel(key) { const d = parseKey(key); return 'Sun ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
   const orderWeek = o => o.week || weekKeyOf(o.created);
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const isDayKey = k => /^\d{4}-\d{2}-\d{2}$/.test(String(k || ''));
+  const dayKeyOf = ms => fmtDate(new Date(ms));
+  const addDays = (key, n) => { const d = parseKey(key); d.setDate(d.getDate() + n); return fmtDate(d); };
+  const dayLabel = key => { const d = parseKey(key); return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; };
+  const weekOfDay = key => weekKeyOf(parseKey(key).getTime());
+  const orderDay = o => (isDayKey(o.forDate) ? o.forDate : dayKeyOf(o.created));
   const orderTotal = o => o.items.reduce((t, i) => t + i.qty * (i.price || 0), 0);
 
   function assignColors(products) {
@@ -60,6 +68,7 @@
         status: o.status === 'completed' ? 'delivered' : o.status,
         created,
         week: o.week || weekKeyOf(created),
+        ...(isDayKey(o.forDate) ? { forDate: o.forDate } : {}),
         name: o.name || '',
         notes: o.notes || '',
         items: (o.items || []).map(i => {
@@ -132,23 +141,24 @@
     return { posted: true, options: listed.concat(active.filter(i => !inDay.has(i.id)).map(i => option(i, false))) };
   }
 
-  // The one shape both stores hand to the UI. Products without a weekend (saved before weekends) count for `current`.
+  // The one shape both stores hand to the UI. `selected` and `current` are DAY keys. Products without a weekend
+  // (saved before weekends) count for the weekend of `current`.
   function buildSnapshot({ orders, products, history, selected, current, status }) {
-    const withWeek = orders.map(o => (o.week ? o : { ...o, week: orderWeek(o) }));
-    const prods = products.map(p => (p.week ? p : { ...p, week: current }));
-    const byWeek = new Map();
-    const bump = k => { if (!byWeek.has(k)) byWeek.set(k, { key: k, orders: 0, total: 0 }); return byWeek.get(k); };
-    withWeek.forEach(o => { const w = bump(o.week); w.orders++; w.total += orderTotal(o); });
-    prods.forEach(p => bump(p.week));
+    const selWeek = weekOfDay(selected), curWeek = weekOfDay(current);
+    const prods = products.map(p => (p.week ? p : { ...p, week: curWeek }));
+    const byDay = new Map();
+    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0 }); return byDay.get(k); };
+    const withDay = orders.map(o => (o.week ? o : { ...o, week: orderWeek(o) }));
+    withDay.forEach(o => { const d = bump(orderDay(o)); d.orders++; d.total += orderTotal(o); });
     bump(current); bump(selected);
-    const weeks = [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
+    const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
     let prev = null;
-    prods.forEach(p => { if (p.week < selected && (!prev || p.week > prev)) prev = p.week; });
+    prods.forEach(p => { if (p.week < selWeek && (!prev || p.week > prev)) prev = p.week; });
     return {
-      week: selected, currentWeek: current,
-      orders: withWeek.filter(o => o.week === selected),
-      products: prods.filter(p => p.week === selected),
-      history, weeks,
+      day: selected, currentDay: current, week: selWeek, currentWeek: curWeek,
+      orders: withDay.filter(o => orderDay(o) === selected),
+      products: prods.filter(p => p.week === selWeek),
+      history, days,
       prevMenu: prev ? { week: prev, items: prods.filter(p => p.week === prev).map(p => ({ name: p.name, price: p.price, c: p.c })) } : null,
       status
     };
@@ -158,12 +168,13 @@
     const clock = now || Date.now;
     let data;
     try { const raw = storage.getItem(KEY); data = raw ? normalizeLegacy(JSON.parse(raw)) : null; } catch (e) { data = null; }
-    const current = () => weekKeyOf(clock());
+    const current = () => dayKeyOf(clock());
     let selected = current();
+    const selWeek = () => weekOfDay(selected);                              // the menu is per weekend
     if (!data) data = normalizeLegacy({ next: 1, orders: [], products: (seed || []).map(p => ({ ...p })) });
-    data.products.forEach(p => { if (!p.week) p.week = selected; });      // menu saved before weekends belongs to this weekend
+    data.products.forEach(p => { if (!p.week) p.week = selWeek(); });      // menu saved before weekends belongs to this weekend
     const listeners = new Set();
-    const menu = () => data.products.filter(p => p.week === selected);
+    const menu = () => data.products.filter(p => p.week === selWeek());
     // every product that has ever been on a menu stays in `history` (the "previous menu")
     const touchHistory = p => {
       const id = historyId(p.name);
@@ -174,7 +185,7 @@
     const onMenu = name => menu().some(p => lc(p.name) === lc(name));
     const colourFree = c => Number.isInteger(c) && !menu().some(p => p.c === c);
     const bringBack = h => {
-      const p = { id: uid(), name: h.name, price: h.price || 0, c: colourFree(h.c) ? h.c : undefined, week: selected };
+      const p = { id: uid(), name: h.name, price: h.price || 0, c: colourFree(h.c) ? h.c : undefined, week: selWeek() };
       data.products.push(p); assignColors(menu()); return p;
     };
     data.products.forEach(touchHistory);
@@ -190,14 +201,16 @@
       emit();
     };
     const findOrder = id => data.orders.find(o => o.id === String(id));
-    const highestIn = week => data.orders.reduce((m, o) => (orderWeek(o) === week ? Math.max(m, o.num) : m), 0);
+    const highestIn = day => data.orders.reduce((m, o) => (orderDay(o) === day ? Math.max(m, o.num) : m), 0);
 
     const store = {
       kind: 'local',
       subscribe(cb) { listeners.add(cb); cb(snapshot()); return () => listeners.delete(cb); },
-      setWeek(key) { selected = key; emit(); },
-      async addOrder({ name, items, notes }) {
-        const o = { id: uid(), num: highestIn(selected) + 1, status: 'new', created: clock(), week: selected, name: name || '', notes: notes || '', items: cleanItems(items) };
+      setDay(key) { if (isDayKey(key)) { selected = key; emit(); } },
+      setWeek(key) { this.setDay(key); },                                    // a weekend's Sunday is a day too
+      async addOrder({ name, items, notes, forDate }) {
+        const day = isDayKey(forDate) ? forDate : selected;
+        const o = { id: uid(), num: highestIn(day) + 1, status: 'new', created: clock(), forDate: day, week: weekOfDay(day), name: name || '', notes: notes || '', items: cleanItems(items) };
         data.orders.push(o); commit(); return clone(o);
       },
       async updateOrder(id, fields) {
@@ -209,11 +222,11 @@
       },
       async setStatus(id, status) { const o = findOrder(id); if (o) { o.status = status; commit(); } },
       async deleteOrder(id) { data.orders = data.orders.filter(o => o.id !== String(id)); commit(); },
-      async clearDelivered() { data.orders = data.orders.filter(o => !(orderWeek(o) === selected && o.status === 'delivered')); commit(); },
+      async clearDelivered() { data.orders = data.orders.filter(o => !(orderDay(o) === selected && o.status === 'delivered')); commit(); },
       async upsertProduct({ name, price }) {
         let p = menu().find(x => lc(x.name) === lc(name));
         if (p) p.price = Number(price) || 0;
-        else { p = { id: uid(), name, price: Number(price) || 0, week: selected }; data.products.push(p); assignColors(menu()); }
+        else { p = { id: uid(), name, price: Number(price) || 0, week: selWeek() }; data.products.push(p); assignColors(menu()); }
         commit(); return clone(p);
       },
       async setProductPrice(id, price) { const p = data.products.find(x => x.id === id); if (p) { p.price = Math.max(0, Number(price) || 0); commit(); } },
@@ -221,7 +234,7 @@
       async seedProducts(list) {
         list.forEach(s => {
           const p = menu().find(x => lc(x.name) === lc(s.name));
-          if (!p) data.products.push({ id: uid(), name: s.name, price: s.price, week: selected });
+          if (!p) data.products.push({ id: uid(), name: s.name, price: s.price, week: selWeek() });
           else if (!p.price) p.price = s.price;
         });
         assignColors(menu()); commit();
@@ -269,18 +282,18 @@
     let sharedMerged = false, mergeStarted = false;
     const listeners = new Set();
     let status = 'syncing';
-    let selected = weekKeyOf(clock());
+    let selected = dayKeyOf(clock());
     const unsubs = [];
 
-    const current = () => weekKeyOf(clock());
+    const current = () => dayKeyOf(clock());
     const ordersCol = () => fb.collection(db, 'orders');
     const orderRef = id => fb.doc(db, 'orders', id);
     const productRef = id => fb.doc(db, 'products', id);
-    const counterRef = week => fb.doc(db, 'meta', 'counter-' + week);     // each weekend numbers its own orders
+    const counterRef = day => fb.doc(db, 'meta', 'dcounter-' + day);       // each day numbers its own orders
     const quiet = p => { Promise.resolve(p).catch(() => {}); };
-    const inWeek = week => [...orders.values()].filter(o => orderWeek(o) === week);
-    const highest = week => inWeek(week).reduce((m, o) => Math.max(m, o.num), 0);
-    const finalHighest = week => inWeek(week).reduce((m, o) => (o.provisional ? m : Math.max(m, o.num)), 0);
+    const inDay = day => [...orders.values()].filter(o => orderDay(o) === day);
+    const highest = day => inDay(day).reduce((m, o) => Math.max(m, o.num), 0);
+    const finalHighest = day => inDay(day).reduce((m, o) => (o.provisional ? m : Math.max(m, o.num)), 0);
 
     function computeStatus() {
       const f = Object.values(flags).filter(Boolean);
@@ -357,7 +370,7 @@
       try {
         do {
           again = false;
-          const todo = [...orders.values()].filter(o => o.provisional).sort((a, b) => a.created - b.created).map(o => ({ id: o.id, week: orderWeek(o) }));
+          const todo = [...orders.values()].filter(o => o.provisional).sort((a, b) => a.created - b.created).map(o => ({ id: o.id, week: orderDay(o) }));
           for (const { id, week } of todo) {
             await fb.runTransaction(db, async tx => {
               const o = await tx.get(orderRef(id));
@@ -380,15 +393,15 @@
         if (ready()) cb(snapshot());
         return () => listeners.delete(cb);
       },
-      setWeek(key) { selected = key; emit(); },
+      setDay(key) { if (isDayKey(key)) { selected = key; emit(); } },
+      setWeek(key) { this.setDay(key); },
       destroy() { unsubs.forEach(u => u()); unsubs.length = 0; listeners.clear(); },
       restart() { unsubs.forEach(u => u()); unsubs.length = 0; Object.keys(flags).forEach(k => { flags[k] = null; }); mergeStarted = false; attach(); },
 
       async addOrder({ name, items, notes, forDate }) {
         const id = uid();
-        const day = /^\d{4}-\d{2}-\d{2}$/.test(forDate || '') ? forDate : '';       // an order for a day belongs to that day's weekend
-        const week = day ? weekKeyOf(parseKey(day).getTime()) : selected;
-        const order = { status: 'new', created: clock(), ...(day ? { forDate: day } : {}), week, name: name || '', notes: notes || '', items: cleanItems(items), num: highest(week) + 1, provisional: true };
+        const day = isDayKey(forDate) ? forDate : selected;                         // an order is for a day (the one on screen unless told otherwise)
+        const order = { status: 'new', created: clock(), forDate: day, week: weekOfDay(day), name: name || '', notes: notes || '', items: cleanItems(items), num: highest(day) + 1, provisional: true };
         quiet(fb.setDoc(orderRef(id), order));      // shown at once; the final number is assigned once the write is confirmed
         return { id, ...order };
       },
@@ -402,7 +415,7 @@
       async setStatus(id, st) { quiet(fb.updateDoc(orderRef(id), { status: st })); },
       async deleteOrder(id) { quiet(fb.deleteDoc(orderRef(id))); },
       async clearDelivered() {
-        const ids = inWeek(selected).filter(o => o.status === 'delivered').map(o => o.id);
+        const ids = inDay(selected).filter(o => o.status === 'delivered').map(o => o.id);
         for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
           const batch = fb.writeBatch(db);
           ids.slice(i, i + BATCH_LIMIT).forEach(id => batch.delete(orderRef(id)));
@@ -431,12 +444,12 @@
           byName.set(key, { id, name: lp.name, price: lp.price || 0 });
           quiet(fb.setDoc(fb.doc(db, 'siteItems', id), { name: String(lp.name).trim(), price: Number(lp.price) || 0, everyday: false, active: true, sort }));
         }
-        // orders: go to the weekend of their date; stable ids make a repeat import (or the same data from another device) a no-op
+        // orders: go to the day they were made; stable ids make a repeat import (or the same data from another device) a no-op
         const importId = o => 'legacy-' + String(o.id).replace(/[^A-Za-z0-9_-]/g, '_') + '-' + o.created;
-        const weekOf = o => weekKeyOf(o.created);
+        const weekOf = o => dayKeyOf(o.created);
         const fresh = (legacy.orders || []).filter(o => !orders.has(importId(o)))
           .sort((a, b) => a.created - b.created || a.num - b.num);
-        const keepNumbers = orders.size === 0;     // first device in: keep its numbers; otherwise number from each weekend's counter
+        const keepNumbers = orders.size === 0;     // first device in: keep its numbers; otherwise number from each day's counter
         for (let i = 0; i < fresh.length; i += 400) {
           await fb.runTransaction(db, async tx => {
             const chunk = fresh.slice(i, i + 400);
@@ -451,7 +464,7 @@
             chunk.forEach(o => {
               const w = weekOf(o), num = keepNumbers ? o.num : next[w]++;
               top[w] = Math.max(top[w], num);
-              tx.set(orderRef(importId(o)), { num, week: w, status: o.status, created: o.created, name: o.name, notes: o.notes, items: cleanItems(o.items), importedFrom: String(o.id) });
+              tx.set(orderRef(importId(o)), { num, week: weekKeyOf(o.created), forDate: w, status: o.status, created: o.created, name: o.name, notes: o.notes, items: cleanItems(o.items), importedFrom: String(o.id) });
             });
             weeks.forEach(w => tx.set(counterRef(w), { next: keepNumbers ? Math.max(counter[w], top[w] + 1) : next[w] }));
           });
@@ -461,5 +474,5 @@
     };
   }
 
-  return { KEY, PALETTE_SIZE, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
+  return { KEY, PALETTE_SIZE, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
 });

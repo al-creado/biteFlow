@@ -119,7 +119,7 @@ const { serve } = require('../helpers/serve.js');
   await p.click('.col[data-status=new] [data-act=next]'); await p.click('.col[data-status=ready] [data-act=next]');
   assert.equal(await count('delivered'), 1);
   await p.click('#clearBtn');
-  assert.match(await text('#cMsg'), /^Remove all delivered orders from Sun \d{1,2} [A-Z][a-z]{2}\?$/);
+  assert.match(await text('#cMsg'), /^Remove all delivered orders from (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2}\?$/);
   assert.equal(await p.locator('#cYes').textContent(), 'Remove');
   await p.click('#cNo'); assert.equal(await count('delivered'), 1);
   await p.click('#clearBtn'); await p.click('#cYes'); assert.equal(await count('delivered'), 0);

@@ -11,7 +11,7 @@ const PALETTE = [
   ['#FFD6E8', '#C73B85'], ['#CFF1DD', '#26784A'], ['#D3E8FF', '#2B6CB0'], ['#FFF0B8', '#7A6100'],
   ['#E5DBFF', '#6B46C1'], ['#FFDCC7', '#A9440F'], ['#C9F0F0', '#0F766E'], ['#E3F3C2', '#4F6F0D']
 ];
-const EMPTY = { orders: [], products: [], history: [], weeks: [], prevMenu: null, week: '', currentWeek: '', status: 'synced' };
+const EMPTY = { orders: [], products: [], history: [], days: [], prevMenu: null, day: '', currentDay: '', week: '', currentWeek: '', status: 'synced' };
 let state = { ...EMPTY };
 let store = null, unsubscribe = null;
 function setStore(next) {
@@ -275,54 +275,45 @@ function render() {
     $('.list', col).innerHTML = orders.length ? orders.map(card).join('') : '<div class="empty">No orders</div>';
   }
 }
-// ---- weekend bar ----
-function relWeek(w) {
-  const cur = state.currentWeek;
-  if (w === cur) return 'This weekend';
-  if (w === Store.addWeeks(cur, 1)) return 'Next weekend';
-  if (w === Store.addWeeks(cur, -1)) return 'Last weekend';
-  return w > cur ? 'Upcoming weekend' : 'Past weekend';
+// ---- day bar ----
+function relDay(d) {
+  const c = state.currentDay;
+  if (d === c) return 'Today';
+  if (d === Store.addDays(c, 1)) return 'Tomorrow';
+  if (d === Store.addDays(c, -1)) return 'Yesterday';
+  return d > c ? 'Upcoming' : 'Past';
 }
-function weekChip(w) {
-  if (w === state.currentWeek) return new Date().getDay() === 0 ? 'Delivery day' : 'Orders open until Sat';
-  return w > state.currentWeek ? 'Planning ahead' : 'Closed';
-}
-function weekNeighbour(dir) {
-  const keys = state.weeks.map(x => x.key).sort();
-  if (dir < 0) return keys.filter(k => k < state.week).pop() || null;
-  const later = keys.filter(k => k > state.week)[0];
-  if (later) return later;
-  return state.week === state.currentWeek ? Store.addWeeks(state.currentWeek, 1) : null;
-}
+const dayChip = d => (d === state.currentDay ? 'Open for orders' : d > state.currentDay ? 'Planning ahead' : 'Closed');
+const dayKind = d => (d === state.currentDay ? 'now' : d > state.currentDay ? 'ahead' : 'past');
 function renderWeek() {
   const cloud = isCloud();
   $('#menuBar').hidden = cloud;
   $('#prodBtn .lbl-long').textContent = cloud ? 'Daily menu' : 'Menu for this weekend';
   $('#prodBtn .lbl-short').textContent = cloud ? 'Daily menu' : 'Menu';
-  if (!state.week) return;
-  const w = state.week, sum = state.weeks.find(x => x.key === w) || { orders: 0, total: 0 };
-  $('#wkSmall').textContent = relWeek(w);
-  $('#wkDate').textContent = Store.weekLabel(w);
-  $('#wkChip').textContent = weekChip(w);
-  $('#wkChip').dataset.kind = w === state.currentWeek ? 'now' : w > state.currentWeek ? 'ahead' : 'past';
+  if (!state.day) return;
+  const d = state.day, sum = state.days.find(x => x.key === d) || { orders: 0, total: 0 };
+  $('#wkSmall').textContent = relDay(d);
+  $('#wkDate').textContent = Store.dayLabel(d);
+  $('#wkChip').textContent = dayChip(d);
+  $('#wkChip').dataset.kind = dayKind(d);
   $('#wkOrders').textContent = sum.orders;
   $('#wkTotal').textContent = money(sum.total);
-  $('#wkPrev').disabled = !weekNeighbour(-1);
-  $('#wkNext').disabled = !weekNeighbour(1);
-  $('#menuLbl').textContent = (w === state.currentWeek ? "This weekend's" : Store.weekLabel(w)) + ' menu';
+  jumpPicker.setValue(d);
+  $('#menuLbl').textContent = (state.week === state.currentWeek ? "This weekend's" : Store.weekLabel(state.week)) + ' menu';
   $('#menuChips').innerHTML = state.products.length
     ? state.products.map(p => `<span class="mchip" style="${colorStyle(p.name, p.c)}"><i class="dot" style="background:${colorOf(p.name, p.c)[1]}"></i>${esc(p.name)} <b>${money(p.price)}</b></span>`).join('')
     : '<span class="mnone">No menu yet. Tap Menu for this weekend to add items.</span>';
   if (!$('#wkPop').hidden) renderWeekPop();
 }
 function renderWeekPop() {
-  const next = Store.addWeeks(state.currentWeek, 1);
-  const rows = state.weeks.slice();
-  if (!rows.some(x => x.key === next)) rows.unshift({ key: next, orders: 0, total: 0 });
-  $('#wkPop').innerHTML = rows.map(x => `<button class="row2${x.key === state.week ? ' cur' : ''}" role="option" aria-selected="${x.key === state.week}" data-week="${x.key}">
-    <span><b>${x.key === state.currentWeek || x.key === next || x.key === Store.addWeeks(state.currentWeek, -1) ? relWeek(x.key) + ' · ' : ''}${Store.weekLabel(x.key)}</b><small>${weekChip(x.key)}</small></span>
+  const tomorrow = Store.addDays(state.currentDay, 1);
+  const rows = state.days.slice();
+  if (!rows.some(x => x.key === tomorrow)) rows.unshift({ key: tomorrow, orders: 0, total: 0 });
+  rows.sort((a, b) => (a.key < b.key ? 1 : -1));
+  $('#wkPop').innerHTML = rows.map(x => `<button class="row2${x.key === state.day ? ' cur' : ''}" role="option" aria-selected="${x.key === state.day}" data-day="${x.key}">
+    <span><b>${['Today', 'Tomorrow', 'Yesterday'].includes(relDay(x.key)) ? relDay(x.key) + ' · ' : ''}${Store.dayLabel(x.key)}</b><small>${dayChip(x.key)}</small></span>
     <span class="r">${x.orders} ${x.orders === 1 ? 'order' : 'orders'}<br>${money(x.total)}</span></button>`).join('')
-    + '<p class="foot">Tap a weekend to see its orders. Export to Excel exports the weekend you are viewing.</p>';
+    + '<p class="foot">Tap a day to see its orders, or use the calendar button for any other date. Export to Excel exports the day you are viewing.</p>';
 }
 function toggleWeekPop(open) {
   const pop = $('#wkPop');
@@ -331,9 +322,10 @@ function toggleWeekPop(open) {
   if (show) renderWeekPop();
 }
 $('#wkTitle').onclick = () => toggleWeekPop();
-$('#wkPop').onclick = e => { const b = e.target.closest('[data-week]'); if (b) { store.setWeek(b.dataset.week); toggleWeekPop(false); } };
-$('#wkPrev').onclick = () => { const k = weekNeighbour(-1); if (k) store.setWeek(k); };
-$('#wkNext').onclick = () => { const k = weekNeighbour(1); if (k) store.setWeek(k); };
+$('#wkPop').onclick = e => { const b = e.target.closest('[data-day]'); if (b) { store.setDay(b.dataset.day); toggleWeekPop(false); } };
+$('#wkPrev').onclick = () => store.setDay(Store.addDays(state.day, -1));
+$('#wkNext').onclick = () => store.setDay(Store.addDays(state.day, 1));
+const jumpPicker = Pickers.createDatePicker({ button: $('#wkJump'), label: 'Go to a date', onChange: key => store.setDay(key) });
 document.addEventListener('pointerdown', e => { if (!$('#wkPop').hidden && !e.target.closest('#wkPop, #wkTitle')) toggleWeekPop(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#wkPop').hidden) toggleWeekPop(false); });
 
@@ -358,13 +350,10 @@ function openDlg(o) {
   editingId = o ? o.id : null;
   $('#dlgTitle').textContent = o ? `Edit order #${o.num}` : 'New order';
   const cloud = isCloud();
-  $('#dlgWeek').textContent = 'For ' + Store.weekLabel(o ? (o.week || state.week) : state.week);
-  $('#dlgWeek').hidden = cloud; $('#dayField').hidden = !cloud;
-  dlgDay = '';
-  if (cloud) {                                                     // an order is for a day; today when it falls in the weekend being viewed
-    dlgDay = o ? (o.forDate || dateKeyOf(o.created)) : (Store.weekKeyOf(Date.now()) === state.week ? dateKeyOf(Date.now()) : state.week);
-    dayPicker.setValue(dlgDay); $('#fDay').disabled = !!o;
-  }
+  $('#dlgWeek').hidden = true; $('#dayField').hidden = false;
+  // an order is for a day: the one on the board (signed in you can pick another; on this device the menu belongs to the weekend on screen)
+  dlgDay = o ? (o.forDate || dateKeyOf(o.created)) : state.day;
+  dayPicker.setValue(dlgDay); $('#fDay').disabled = !!o || !cloud;
   $('#fName').value = o ? o.name : '';
   $('#lines').innerHTML = '';
   (o ? o.items : [{ name: '', qty: 1 }]).forEach(addLine);
@@ -382,11 +371,10 @@ form.addEventListener('submit', e => {
   if (!items.length) { e.preventDefault(); notify('Add at least one product with a quantity.'); return; }
   const data = { name: titleCase($('#fName').value.trim()), items, notes: $('#fNotes').value.trim() };
   if (editingId) store.updateOrder(editingId, data);
-  else if (isCloud() && dlgDay) {
+  else {
     store.addOrder({ ...data, forDate: dlgDay });
-    const wk = Store.weekKeyOf(new Date(+dlgDay.slice(0, 4), +dlgDay.slice(5, 7) - 1, +dlgDay.slice(8, 10), 12).getTime());
-    if (wk !== state.week) store.setWeek(wk);                       // show the weekend the order went into
-  } else store.addOrder(data);
+    if (dlgDay !== state.day) store.setDay(dlgDay);                 // show the day the order went into
+  }
 });
 $('#cancelBtn').onclick = () => dlg.close();
 dlg.addEventListener('cancel', e => { if (openDD) e.preventDefault(); });
@@ -399,7 +387,7 @@ $('#delBtn').onclick = async () => {
 };
 $('#newBtn').onclick = () => openDlg(null);
 $('#clearBtn').onclick = async () => {
-  if (!(await ask('Remove all delivered orders from ' + Store.weekLabel(state.week) + '?', { title: 'Clear delivered', yes: 'Remove' }))) return;
+  if (!(await ask('Remove all delivered orders from ' + Store.dayLabel(state.day) + '?', { title: 'Clear delivered', yes: 'Remove' }))) return;
   store.clearDelivered();
 };
 // drag a card to another column (mouse right away; touch after a short press so scrolling still works)
@@ -475,17 +463,17 @@ document.addEventListener('click', e => {
 $('#exportBtn').onclick = () => {
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
   const label = { new: 'New', ready: 'Ready', delivered: 'Delivered' };
-  const rows = [['Order #', 'Weekend', 'Status', 'Created', 'Customer', 'Items', 'Total', 'Notes']];
+  const rows = [['Order #', 'Day', 'Status', 'Created', 'Customer', 'Items', 'Total', 'Notes']];
   for (const o of state.orders) {
     const d = new Date(o.created), p = n => String(n).padStart(2, '0');
     const when = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-    rows.push([o.num || '', state.week, label[o.status], when, o.name, o.items.map(i => `${i.qty}x ${i.name}`).join('; '), orderTotal(o), o.notes]);
+    rows.push([o.num || '', state.day, label[o.status], when, o.name, o.items.map(i => `${i.qty}x ${i.name}`).join('; '), orderTotal(o), o.notes]);
   }
   // numbers unquoted so Excel treats Total as a number
   const csv = '﻿' + rows.map(r => r.map((v, i) => (i === 6 && typeof v === 'number') ? v : q(v)).join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `amylicious-orders-${state.week || new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `amylicious-orders-${state.day || new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };

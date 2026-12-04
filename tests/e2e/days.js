@@ -1,9 +1,10 @@
-// Weekend bar, per-weekend menus and numbering in a real browser (local-only mode).
-// Run: NODE_PATH=$(npm root -g) node tests/e2e/weekends.js
+// Day bar, per-day numbering and the weekend menu in a real browser (local-only mode).
+// Run: NODE_PATH=$(npm root -g) node tests/e2e/days.js
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { serve } = require('../helpers/serve.js');
+const { pickDate } = require('../helpers/pick.js');
 
 (async () => {
   const srv = await serve({ 'firebase-config.js': 'window.FIREBASE_CONFIG = null;' });
@@ -13,6 +14,7 @@ const { serve } = require('../helpers/serve.js');
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  await p.clock.setFixedTime(new Date(2026, 10, 21, 12, 0));       // Saturday 21 Nov 2026
   await p.goto(srv.url);
 
   const text = s => p.textContent(s);
@@ -23,71 +25,74 @@ const { serve } = require('../helpers/serve.js');
     await p.click('#dlg button[type=submit]');
   };
 
-  // 1. starts on this weekend, nothing earlier to go back to
-  assert.equal(await text('#wkSmall'), 'This weekend');
-  const thisDate = await text('#wkDate');
-  assert.match(thisDate, /^Sun \d{1,2} [A-Z][a-z]{2}$/);
-  assert.match(await text('#wkChip'), /^(Orders open until Sat|Delivery day)$/);
-  assert.equal(await p.locator('#wkPrev').isDisabled(), true);
+  // 1. starts on today; the arrows and the calendar button go to any other day
+  assert.equal(await text('#wkSmall'), 'Today');
+  assert.equal(await text('#wkDate'), 'Sat 21 Nov');
+  assert.equal(await text('#wkChip'), 'Open for orders');
+  assert.equal(await p.locator('#wkPrev').isDisabled(), false);
   assert.equal(await p.locator('#wkNext').isDisabled(), false);
   assert.equal(await p.locator('#menuChips .mchip').count(), 4);       // the seeded menu belongs to this weekend
 
-  // 2. an order for this weekend updates the weekend totals
+  // 2. an order updates the day's totals
   await makeOrder('anna');
   assert.equal(await text('#wkOrders'), '1');
   assert.equal(await p.locator('.card .num').first().textContent(), '#1');
   assert.match(await text('#wkTotal'), /₹100/);
 
-  // 3. next weekend: empty board, empty menu, copy last weekend's menu
+  // 3. next day: empty board, numbers restart, the order dialog says which day it is for (the menu is still this weekend's)
   await p.click('#wkNext');
-  assert.equal(await text('#wkSmall'), 'Next weekend');
-  assert.notEqual(await text('#wkDate'), thisDate);
+  assert.equal(await text('#wkSmall'), 'Tomorrow'); assert.equal(await text('#wkDate'), 'Sun 22 Nov');
   assert.equal(await cards(), 0);
-  assert.match(await text('#menuChips'), /No menu yet/);
-  assert.equal(await p.locator('#wkNext').isDisabled(), true);          // only one weekend ahead
-  await p.click('#prodBtn');
-  assert.match(await text('#pTitle'), /^Menu for Sun/);
-  assert.match(await text('#copyMenu'), /Copy last weekend's menu\s*\(4 items\)/);
-  await p.click('#copyMenu');
-  assert.equal(await p.locator('#plist li:not(.empty)').count(), 4);
-  assert.equal(await p.locator('#copyMenu').isVisible(), false);
-  await p.click('#pClose');
   assert.equal(await p.locator('#menuChips .mchip').count(), 4);
-
-  // 4. numbers restart at #1 on the new weekend, and the order dialog says which weekend it is for
   await p.click('#newBtn');
-  assert.equal(await text('#dlgWeek'), 'For ' + await text('#wkDate'));
+  assert.equal(await text('#fDay'), 'Sun, 22 Nov 2026');
+  assert.equal(await p.locator('#fDay').isDisabled(), true);            // on this device the menu belongs to the weekend on screen
   await p.click('#cancelBtn');
   await makeOrder('bella');
   assert.equal(await p.locator('.card .num').first().textContent(), '#1');
   assert.equal(await text('#wkOrders'), '1');
 
-  // 5. the weekend list: switch back to this weekend, and its own order is still there
+  // 4. the day after is in the next weekend: no menu yet, copy last weekend's menu
+  await p.click('#wkNext');
+  assert.equal(await text('#wkDate'), 'Mon 23 Nov'); assert.equal(await text('#wkSmall'), 'Upcoming');
+  assert.match(await text('#menuChips'), /No menu yet/);
+  await p.click('#prodBtn');
+  assert.match(await text('#pTitle'), /^Menu for Sun 29 Nov/);
+  assert.match(await text('#copyMenu'), /Copy last weekend's menu\s*\(4 items\)/);
+  await p.click('#copyMenu');
+  assert.equal(await p.locator('#plist li:not(.empty)').count(), 4);
+  await p.click('#pClose');
+
+  // 5. the list of days: days with orders, tomorrow and the day on screen; tap one to go there
   await p.click('#wkTitle');
   assert.equal(await p.locator('#wkPop').isVisible(), true);
-  assert.ok((await p.locator('#wkPop [data-week]').count()) >= 2);
-  await p.click('#wkPop [aria-selected=false]');
-  assert.equal(await text('#wkSmall'), 'This weekend');
-  assert.equal(await p.locator('#wkPop').isVisible(), false);
+  assert.deepEqual(await p.locator('#wkPop [data-day]').evaluateAll(els => els.map(e => e.dataset.day)), ['2026-11-23', '2026-11-22', '2026-11-21']);
+  await p.click('#wkPop [data-day="2026-11-21"]');
+  assert.equal(await text('#wkSmall'), 'Today'); assert.equal(await p.locator('#wkPop').isVisible(), false);
   assert.match(await p.locator('.card').first().innerText(), /Anna/);
-  await p.click('#wkNext'); await p.click('#wkPrev');                    // arrows go back and forth
-  assert.equal(await text('#wkSmall'), 'This weekend');
+  await p.click('#wkPrev'); assert.equal(await text('#wkSmall'), 'Yesterday');
+  await p.click('#wkNext'); assert.equal(await text('#wkSmall'), 'Today');
+  await pickDate(p, '#wkJump', '2026-12-01');
+  assert.equal(await text('#wkDate'), 'Tue 1 Dec'); assert.equal(await text('#wkSmall'), 'Upcoming');
+  await pickDate(p, '#wkJump', '2026-11-21'); assert.equal(await text('#wkSmall'), 'Today');
 
-  // 6. export covers the weekend being viewed
+  // 6. export covers the day being viewed
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#exportBtn')]);
-  assert.match(d.suggestedFilename(), /^amylicious-orders-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.equal(d.suggestedFilename(), 'amylicious-orders-2026-11-21.csv');
   const csv = fs.readFileSync(await d.path(), 'utf8');
-  assert.match(csv, /"Weekend"/); assert.equal((csv.match(/\r\n/g) || []).length, 1);   // header + Anna only
+  assert.match(csv, /"Day"/); assert.equal((csv.match(/\r\n/g) || []).length, 1);   // header + Anna only
 
-  // 7. survives a reload
+  // 7. survives a reload (and opens on today)
   await p.reload();
-  assert.equal(await text('#wkSmall'), 'This weekend');
+  assert.equal(await text('#wkSmall'), 'Today');
   assert.equal(await text('#wkOrders'), '1');
 
-  // 8. phone: the bar fits without sideways scrolling
+  // 8. phone: the bar fits without sideways scrolling, the calendar button is easy to hit
   const m = await ctx.newPage(); await m.setViewportSize({ width: 390, height: 800 });
+  await m.clock.setFixedTime(new Date(2026, 10, 21, 12, 0));
   await m.goto(srv.url);
   assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= 390), 'no horizontal scroll');
+  const jb = await m.locator('#wkJump').boundingBox(); assert.ok(jb.width >= 44 && jb.height >= 44 && jb.x + jb.width <= 390);
 
   // 9. products that only exist inside old orders are on the previous menu and can be added back
   const ctx2 = await b.newContext({ viewport: { width: 1100, height: 800 } });
@@ -109,5 +114,5 @@ const { serve } = require('../helpers/serve.js');
 
   assert.deepEqual(errs, []);
   await b.close(); srv.close();
-  console.log('weekends OK');
+  console.log('days OK');
 })().catch(e => { console.error(e); process.exit(1); });

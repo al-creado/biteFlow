@@ -103,14 +103,14 @@ const SEED = [
   await p.click('#dlg button[type=submit]');
   await p.waitForFunction(() => document.querySelectorAll('.col[data-status=new] .card').length === 2);
 
-  // 4. an order for a day in another weekend moves the board to that weekend
+  // 4. an order for another day moves the board to that day
   await p.click('#newBtn'); await pickDate(p, '#fDay', '2026-12-07');
   await p.click('#lines .line .dd-btn'); await p.click('.dd-list:not([hidden]) li:nth-child(2)');
   await p.click('#dlg button[type=submit]');
-  await p.waitForFunction(() => document.querySelector('#wkSmall').textContent === 'Next weekend');
+  await p.waitForFunction(() => document.querySelector('#wkDate').textContent === 'Mon 7 Dec');
   assert.equal(await p.locator('.col[data-status=new] .card').count(), 1);
-  assert.equal(await text(p, '.card .num'), '#1');                                            // numbering restarts on the new weekend
-  assert.equal((await doc(p, 'meta/counter-' + NEXT)).next, 2);
+  assert.equal(await text(p, '.card .num'), '#1');                                            // numbering restarts on the new day
+  assert.equal((await doc(p, 'meta/dcounter-2026-12-07')).next, 2);
 
   // 5. editing an existing order shows its day (it cannot be moved) and offers that day's menu
   await p.click('.card [data-act=edit]');
