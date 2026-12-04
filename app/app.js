@@ -394,7 +394,7 @@ $('#clearBtn').onclick = async () => {
 let drag = null, justDragged = false;
 const colAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.col[data-status]'); };
 const bin = $('#bin');
-const BIN_REACH = 95, BALL = 64;                                           // how close the card has to be for the bin to take it
+const BIN_REACH = 95, BALL = 68;                                           // how close the card has to be for the bin to take it
 const nearBin = (x, y) => { const r = bin.getBoundingClientRect(); return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < BIN_REACH; };
 function paintDrag() {                                          // the column (or the bin) under the card lights up; near the bin the card crumples
   const near = nearBin(drag.cx, drag.cy);

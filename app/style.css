@@ -266,11 +266,12 @@ main .card{user-select:none;-webkit-user-select:none}
 .bin.open .bin-lid{transform:rotate(-28deg) translateY(-2px)}
 .bin.shake{animation:binshake .45s}
 @keyframes binshake{0%,100%{transform:none}25%{transform:rotate(-8deg) scale(1.1)}60%{transform:rotate(6deg) scale(1.08)}}
-.drag-ghost{transition:width .3s ease,height .3s ease,border-radius .3s ease,transform .3s ease,box-shadow .3s}
-.drag-ghost.snap{transition:width .3s ease,height .3s ease,border-radius .3s ease,transform .3s ease,left .22s ease,top .22s ease,box-shadow .3s}
+.drag-ghost{clip-path:polygon(0 0,33% 0,66% 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,66% 100%,33% 100%,0 100%,0 75%,0 50%,0 25%);transition:width .3s ease,height .3s ease,border-radius .3s ease,transform .3s ease,clip-path .3s ease,box-shadow .3s}
+.drag-ghost.snap{transition:width .3s ease,height .3s ease,border-radius .3s ease,transform .3s ease,clip-path .3s ease,left .22s ease,top .22s ease,box-shadow .3s}
 .drag-ghost>*{transition:opacity .15s}
-.drag-ghost.crumple{padding:0;border:0;overflow:hidden;border-radius:46% 54% 52% 48%/52% 46% 54% 48%;transform:rotate(220deg);
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%23a79a8a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 26l14 6 6-14 10 12 12-8 4 14-12 4 6 12M18 50l8-12 14 8-4-16M22 10l6 8M44 6l-6 14M10 40l12-2'/%3E%3C/svg%3E") center/100% 100% no-repeat,radial-gradient(circle at 34% 30%,#fff 0,#efe8dc 45%,#cdc2b2 100%);box-shadow:0 8px 16px rgba(80,50,60,.4),inset -4px -6px 10px rgba(90,70,60,.25)}
+.drag-ghost.crumple{padding:0;border:0;overflow:hidden;border-radius:30%;transform:rotate(200deg);
+  clip-path:polygon(22% 6%,44% 0%,70% 5%,92% 20%,100% 46%,95% 72%,82% 92%,58% 100%,34% 96%,12% 84%,2% 60%,5% 34%,14% 16%,31% 14%);
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='0,0 40,0 30,22 8,30' fill='%23f7f3ea'/%3E%3Cpolygon points='40,0 64,0 64,26 44,30 30,22' fill='%23e3dac9'/%3E%3Cpolygon points='0,30 8,30 30,22 26,44 0,64' fill='%23d8cebb'/%3E%3Cpolygon points='30,22 44,30 40,50 26,44' fill='%23fbf9f3'/%3E%3Cpolygon points='44,30 64,26 64,64 40,50' fill='%23cbbfab'/%3E%3Cpolygon points='0,64 26,44 40,50 64,64' fill='%23e9e1d2'/%3E%3Cg fill='none' stroke='%239c8f7c' stroke-width='1.3' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M8 30L30 22 40 0M30 22L44 30 64 26M44 30L40 50 64 64M40 50L26 44 0 64M26 44L30 22M8 30L0 30M26 44L8 30'/%3E%3Cpath d='M14 12l8 6M52 40l-9 2M20 54l8-5M54 12l-8 5' stroke-width='.9' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") center/100% 100% no-repeat}
 .drag-ghost.crumple>*{opacity:0}
 .drag-ghost.into-bin{transition:left .12s ease,top .5s cubic-bezier(.5,0,.9,.4) .08s,transform .5s ease-in .08s,opacity .22s .38s;transform:rotate(300deg) scale(.55);opacity:0}
 @media (prefers-reduced-motion:reduce){.bin,.bin-lid,.drag-ghost,.drag-ghost>*{transition-duration:.01s}.bin.shake{animation:none}}
