@@ -64,6 +64,8 @@ const SEED = [
   assert.equal(await p.locator('#pldlg[open]').count(), 1);
   assert.match(await p.getAttribute('#plFrame', 'src'), /order\/owner\.html\?embed=1$/);
   assert.equal(await p.locator('#pdlg[open]').count(), 0);                                    // not the old products window
+  assert.equal(await p.getAttribute('#plSite', 'href'), 'order/');                          // the way to the customer page from here
+  assert.equal(await p.getAttribute('#plSite', 'target'), '_blank');
   await p.click('#plClose'); assert.equal(await p.locator('#pldlg[open]').count(), 0);
 
   // 2. a new order is for a day (today by default); that day's menu comes first, the rest is marked "not on menu"
@@ -146,6 +148,8 @@ const SEED = [
   const lb = await p.locator('.dd-list:not([hidden])').boundingBox(); assert.ok(lb.x >= 0 && lb.x + lb.width <= 360, 'the list fits the phone');
   await p.keyboard.press('Escape'); await p.click('#cancelBtn');
   await p.click('#prodBtn');
+  const lk = await p.locator('#plSite').boundingBox(), cl = await p.locator('#plClose').boundingBox();
+  assert.ok(lk.x >= 0 && cl.x + cl.width <= 360 && lk.x + lk.width <= cl.x, 'link and Close fit on a phone');
   const pb = await p.locator('#pldlg').boundingBox(); assert.ok(pb.x >= 0 && pb.x + pb.width <= 360 && pb.y >= 0 && pb.y + pb.height <= 900, 'the planner fits the phone: ' + JSON.stringify(pb));
   await srv.close();
 
