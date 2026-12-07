@@ -130,24 +130,19 @@
     e.preventDefault();
     if (state.sending) return;
     const key = state.dayKey, lines = linesOf(key);
-    const nameOk = nameBox.check(), phoneOk = phoneBox.check();
-    const v = Core.validateOrderForm({ name: $('#fName').value, phone: $('#fPhone').value, lines, open: isOpenNow(key) });
+    const v = Core.validateOrderForm({ lines, open: isOpenNow(key) });
     $('#formErr').textContent = v.errors.closed || v.errors.lines || '';
-    if (!nameOk || !phoneOk || !v.ok) {
-      if (!nameOk) $('#fName').focus(); else if (!phoneOk) $('#fPhone').focus();
-      return;
-    }
-    remember($('#fName').value.trim(), v.phone);
+    if (!v.ok) return;
     state.sending = true;
     const btn = $('#sendBtn'); btn.disabled = true; $('span', btn).textContent = 'Opening WhatsApp…';
     const now = Date.now(), note = $('#fNote').value;
-    const message = Core.whatsappMessage({ forDate: key, name: $('#fName').value, phone: v.phone, note, lines });
+    const message = Core.whatsappMessage({ forDate: key, note, lines });
     const link = Core.whatsappLink(Core.WHATSAPP_NUMBER, message);
     // 1. keep a copy for biteFlow, but 2. never wait for it longer than SAVE_WAIT_MS and never let it stop WhatsApp
     let saved = Promise.resolve();
     try {
       if (db) {
-        const order = Core.buildOrder({ forDate: key, name: $('#fName').value, phone: v.phone, note, lines, now });
+        const order = Core.buildOrder({ forDate: key, note, lines, now });
         saved = Promise.resolve(FB.setDoc(FB.doc(db, 'orders', Core.makeOrderId(now)), order)).catch(() => {});
       }
     } catch (err) { saved = Promise.resolve(); }
@@ -170,34 +165,10 @@
   }
 
   // text boxes: cleaned while typing, with a message under them when something is wrong
-  const nameBox = V.bind($('#fName'), { clean: V.cleanName, validate: V.nameError, errorEl: $('#nameErr') });
-  const phoneBox = V.bind($('#fPhone'), { clean: V.cleanPhone, validate: V.phoneError, errorEl: $('#phoneErr'), counterEl: $('#phoneCount'), max: 10 });
   const noteBox = V.bind($('#fNote'), { clean: raw => V.cleanText(raw, V.MAX_NOTE), counterEl: $('#noteCount'), max: V.MAX_NOTE });
 
-  // ---------- remembered details (on this device only, never sent anywhere) ----------
-  const MEMORY_KEY = 'amy-customer';
-  function recall() {
-    try { const m = JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null'); return m && typeof m === 'object' ? m : null; } catch (e) { return null; }
-  }
-  function remember(name, phone) {
-    try { localStorage.setItem(MEMORY_KEY, JSON.stringify({ name, phone })); } catch (e) { /* private mode: just do not remember */ }
-    $('#savedBox').hidden = false;
-  }
-  function forget() {
-    try { localStorage.removeItem(MEMORY_KEY); } catch (e) { /* nothing to do */ }
-    for (const [sel, box] of [['#fName', nameBox], ['#fPhone', phoneBox]]) { $(sel).value = ''; box.reset(); }
-    $('#savedBox').hidden = true;
-  }
-  function prefill() {
-    const m = recall(); if (!m) return;
-    const name = V.cleanName(String(m.name || '')).trim(), phone = V.cleanPhone(String(m.phone || ''), '');
-    if (!name && !phone) return;
-    $('#fName').value = name; $('#fPhone').value = phone;
-    $('#fPhone').dispatchEvent(new Event('input', { bubbles: true }));          // refresh the 0/10 counter
-    $('#savedBox').hidden = false;
-  }
-  $('#forgetBtn').addEventListener('click', forget);
-  prefill();
+  // Earlier versions remembered a name and number on this phone; nothing is asked for any more, so clear what is left.
+  try { localStorage.removeItem('amy-customer'); } catch (e) { /* storage blocked: nothing to clear */ }
 
   // ---------- wiring ----------
   $('#days').addEventListener('click', e => {

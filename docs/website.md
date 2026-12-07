@@ -33,7 +33,7 @@ Items that are ordered the most get a gold **Best seller** tag beside their name
 | `siteDays/{YYYY-MM-DD}` (`published`, `cutoff`, `items[]`, `updatedAt`) and `siteDays/best-sellers` | anyone, one published document at a time (`get` only) | owner |
 | `orders/{id}` | owner | owner; anyone may **create** one order of exactly the website shape |
 
-A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'website'`, `created`, `forDate`, `week`, `name`, `phone`, optional `notes`, and `items: [{name, qty, price}]`. The rules in `firestore.rules` check this shape, the sizes, and that `created` is within ten minutes of the server clock.
+A website order has: `status: 'new'`, `provisional: true`, `num: 0`, `source: 'website'`, `created`, `forDate`, `week`, optional `notes`, and `items: [{name, qty, price}]`. The customer's name and number are not asked for (WhatsApp shows who is writing); the rules still accept an optional `name`/`phone`, so an older cached page keeps working. The rules in `firestore.rules` check this shape, the sizes, and that `created` is within ten minutes of the server clock.
 
 ### Accepted limits
 
@@ -59,8 +59,8 @@ Both pages have the stripes (mauve and pink) running behind the whole page, with
 
 Text boxes are cleaned while typing and show a message underneath when something is missing or wrong (`app/validate.js`, shared by the customer page, the owner page and biteFlow):
 
-- **Phone number:** digits only, never more than 10. A pasted or auto-filled number with `+91`, `91` or a leading `0` is tidied to 10 digits. A short number is flagged when you leave the box, and a counter shows `7/10`.
-- **Customer name (website):** letters in any language, spaces and `. ' -`; at most 60 characters. biteFlow's own customer box allows anything except control characters, so names like "Table 4" still work.
+- **Phone number (biteFlow's own boxes only; the website no longer asks):** digits only, never more than 10. A pasted or auto-filled number with `+91`, `91` or a leading `0` is tidied to 10 digits. A short number is flagged when you leave the box, and a counter shows `7/10`.
+- **Customer name (biteFlow):** letters in any language, spaces and `. ' -`; at most 60 characters. biteFlow's own customer box allows anything except control characters, so names like "Table 4" still work.
 - **Notes:** one line, at most 200 characters, with a counter.
 - **Prices:** digits and one decimal point, up to 5 whole digits and 2 decimals (0 to 99,999.99). An empty price goes back to what it was. Price boxes are plain text boxes with a number keypad on phones.
 - **Item and product names:** at most 80 characters. **Quantities:** 1 to 99.
@@ -94,9 +94,9 @@ When you are signed in, biteFlow uses the same menu as the website:
 - The first time you sign in after this update, your old weekend menus, Previous menu and anything already on an order are merged into the shared item list, once.
 - Signed-out (local only) use keeps the old weekend menu.
 
-## Remembered details and the owner link
+## The order form and the owner link
 
-- **Name and phone are remembered on the customer's own phone** (browser storage on that device only, nothing in the database). They are filled in next time, with a "Not you? Clear" link under the phone box. The note is never remembered.
+- **The order form asks for nothing but an optional note.** There is no name or phone box (and nothing is remembered on the phone); the order arrives on WhatsApp from the customer's own number, and in biteFlow it shows as a Website order.
 - **Owner page link:** an "Owner page" button appears at the top of the customer page only when the browser is already signed in to biteFlow (same address, so signing in to biteFlow on your phone is enough). Customers never see it, and the customer page has no sign-in of its own.
 
 ## The board is daily

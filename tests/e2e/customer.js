@@ -58,9 +58,7 @@ const SEED = [
   };
   const text = (p, s) => p.textContent(s);
   const until = async (fn, ms = 10000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out waiting'); await new Promise(r => setTimeout(r, 25)); } };
-  const fillOrder = async (p, name = 'Priya', phone = '98765 43210', note = '') => {
-    await p.fill('#fName', name); await p.fill('#fPhone', phone); await p.fill('#fNote', note);
-  };
+  const fillOrder = async (p, note = '') => { await p.fill('#fNote', note); };
 
   // 1. a posted day: tabs, banner, specials, every day, sold out, cart
   let { p, srv, wa, saved } = await open();
@@ -93,66 +91,25 @@ const SEED = [
   await p.click('#days .day:nth-child(1)');
   assert.equal(await text(p, '#total'), '₹120');
 
-  // 3. checks before sending: nothing is saved and WhatsApp does not open
+  // 3. no name or phone is asked for (WhatsApp shows who is writing); an empty cart is refused and nothing is saved
+  assert.equal(await p.locator('#fName, #fPhone, #phoneCount, #savedBox').count(), 0);
+  assert.equal(await p.locator('#form input:not([type=hidden]), #form textarea').count(), 1);                // only the note is left
+  await p.click('#days .day:nth-child(2)');
   await p.click('#sendBtn');
-  assert.equal(await text(p, '#nameErr'), 'Please tell us your name.');
-  assert.equal(await text(p, '#phoneErr'), 'Please enter your phone number.');
-  assert.equal(await p.evaluate(() => document.activeElement.id), 'fName');                  // the first box with a problem is focused
-  await p.fill('#fName', 'Priya'); await p.click('#sendBtn');
-  assert.equal(await text(p, '#nameErr'), '');                                                 // fixed: its message goes away
-  assert.equal(await text(p, '#phoneErr'), 'Please enter your phone number.');
-  assert.equal(await p.evaluate(() => document.activeElement.id), 'fPhone');
-  await p.fill('#fPhone', '12345'); await p.click('#sendBtn');
-  assert.equal(await text(p, '#phoneErr'), 'Phone numbers have 10 digits. You have entered 5.');
-  assert.equal(saved.length, 0);
-  assert.equal(wa.length, 0);
-
-  // 3b. text boxes are checked as you type
-  await p.fill('#fPhone', '');
-  await p.locator('#fPhone').pressSequentially('98765abc43210123');                              // typed key by key
-  assert.equal(await p.inputValue('#fPhone'), '9876543210');                                    // letters dropped, never more than ten digits
-  assert.equal(await text(p, '#phoneCount'), '10/10');
-  await p.fill('#fPhone', '');
-  await p.locator('#fPhone').pressSequentially('abc');
-  assert.equal(await p.inputValue('#fPhone'), ''); assert.equal(await text(p, '#phoneCount'), '0/10');
-  for (const [pasted, want] of [['+91 98765-43210', '9876543210'], ['09876543210', '9876543210'], ['(98765) 43210', '9876543210'], ['98765 43210 extra 77', '9876543210']]) {
-    await p.fill('#fPhone', ''); await p.fill('#fPhone', pasted);
-    assert.equal(await p.inputValue('#fPhone'), want, 'pasting ' + pasted);
-  }
-  await p.fill('#fPhone', ''); await p.locator('#fPhone').pressSequentially('9876543');
-  await p.locator('#fPhone').blur();
-  assert.equal(await text(p, '#phoneErr'), 'Phone numbers have 10 digits. You have entered 7.');   // a short number is flagged when you leave the box
-  assert.equal(await p.getAttribute('#fPhone', 'aria-invalid'), 'true');
-  assert.equal(await p.locator('#fPhone.invalid').count(), 1);
-  assert.equal(await p.getAttribute('#phoneErr', 'role'), 'alert');
-  await p.locator('#fPhone').focus(); await p.keyboard.press('End'); await p.locator('#fPhone').pressSequentially('210');
-  assert.equal(await text(p, '#phoneErr'), '');                                                 // and cleared the moment it is right
-  assert.equal(await p.getAttribute('#fPhone', 'aria-invalid'), 'false');
-  assert.equal(await p.locator('#fPhone.invalid').count(), 0);
-  await p.locator('#fPhone').focus(); await p.keyboard.press('Home'); await p.locator('#fPhone').pressSequentially('x');    // typing in the middle keeps the cursor sensible
-  assert.equal(await p.inputValue('#fPhone'), '9876543210');
-  // names: letters, spaces and . ' - only, at most 60
-  await p.fill('#fName', ''); await p.locator('#fName').pressSequentially('Priya123 <b>Sharma</b>');
-  assert.equal(await p.inputValue('#fName'), 'Priya bSharmab');
-  await p.fill('#fName', 'x'.repeat(80)); assert.equal((await p.inputValue('#fName')).length, 60);
-  await p.fill('#fName', 'प्रिया शर्मा'); assert.equal(await p.inputValue('#fName'), 'प्रिया शर्मा');
-  await p.fill('#fName', "D'Souza-Rao Jr."); assert.equal(await p.inputValue('#fName'), "D'Souza-Rao Jr.");
-  await p.fill('#fName', 'Priya 😀'); assert.equal(await p.inputValue('#fName'), 'Priya ');
-  await p.fill('#fName', 'A'); await p.locator('#fName').blur();
-  assert.equal(await text(p, '#nameErr'), 'Your name needs at least 2 letters.');
-  await p.locator('#fName').focus(); await p.keyboard.press('End'); await p.keyboard.type('b');
-  assert.equal(await text(p, '#nameErr'), '');
+  assert.equal(await text(p, '#formErr'), 'Add at least one item.');
+  assert.equal(saved.length, 0); assert.equal(wa.length, 0);
+  await p.click('#days .day:nth-child(1)');
+  assert.equal(await text(p, '#formErr'), '');
   // notes: one line, at most 200 characters, with a counter
   await p.fill('#fNote', 'line one\nline two'); assert.equal(await p.inputValue('#fNote'), 'line one line two');
   await p.fill('#fNote', 'y'.repeat(300)); assert.equal((await p.inputValue('#fNote')).length, 200);
   assert.equal(await text(p, '#noteCount'), '200/200');
   await p.fill('#fNote', 'No mayo'); assert.equal(await text(p, '#noteCount'), '7/200');
-  await p.fill('#fNote', ''); await p.fill('#fName', ''); await p.fill('#fPhone', '');
-  assert.equal(await p.evaluate(() => ['fName', 'fPhone', 'fNote'].map(id => document.getElementById(id).getAttribute('aria-describedby') || '').join('|')), 'nameErr|phoneErr|');
+  await p.fill('#fNote', '');
   assert.equal(await p.evaluate(() => window.__setDocCalls.length), 0);                          // nothing was sent while testing the boxes
 
   // 4. a good order: a copy is saved in the right shape, and WhatsApp opens with the message typed out
-  await fillOrder(p, '  Priya ', '+91 98765-43210', 'No mayo please');
+  await fillOrder(p, 'No mayo please');
   await p.click('#sendBtn');
   await until(() => wa.length > 0);
   assert.equal(wa.length, 1);
@@ -160,14 +117,14 @@ const SEED = [
   assert.equal(url.pathname, '/919819902286');
   assert.equal(url.searchParams.get('text'), [
     'I would like to order for Thursday, 3 Dec:', '2 x Chicken Mayo Sandwich - ₹120', 'Total: ₹120',
-    'Name: Priya · Phone: 98765 43210', 'Note: No mayo please'].join('\n'));
+    'Note: No mayo please'].join('\n'));
   assert.equal(saved.length, 1);
   assert.match(saved[0].path, /^orders\/web-\d+-[a-z0-9]+$/);
   const d = saved[0].data;
-  assert.deepEqual(Object.keys(d).sort(), ['created', 'forDate', 'items', 'name', 'notes', 'num', 'phone', 'provisional', 'source', 'status', 'week']);
-  assert.deepEqual([d.status, d.provisional, d.num, d.source, d.forDate, d.week, d.name, d.phone], ['new', true, 0, 'website', THU, '2026-12-06', 'Priya', '9876543210']);
+  assert.deepEqual(Object.keys(d).sort(), ['created', 'forDate', 'items', 'notes', 'num', 'provisional', 'source', 'status', 'week']);   // no name or phone
+  assert.deepEqual([d.status, d.provisional, d.num, d.source, d.forDate, d.week], ['new', true, 0, 'website', THU, '2026-12-06']);
   assert.equal(d.created, new Date(2026, 11, 3, 8, 0).getTime());
-  assert.equal(d.notes, 'Website order for Thu 3 Dec · 98765 43210 · No mayo please');
+  assert.equal(d.notes, 'Website order for Thu 3 Dec · No mayo please');
   assert.deepEqual(d.items, [{ name: 'Chicken Mayo Sandwich', qty: 2, price: 60 }]);
   assert.equal(await p.evaluate(path => window.__server.data.has(path), saved[0].path), true);
   assert.equal(await p.locator('#done').isVisible(), true);
@@ -308,32 +265,15 @@ const SEED = [
   assert.equal(await p.locator('#everydayList .item').count(), 1);
   await srv.close();
 
-  // 15. the customer's name and phone are remembered on their phone (never the note), and can be cleared
+  // 15. nothing about the customer is kept on the phone any more; details saved by an earlier version are cleared
   ({ p, srv, wa } = await open());
-  assert.equal(await p.locator('#savedBox').isVisible(), false);
-  await p.click('#specialList .item:nth-child(1) [data-add]');
-  await fillOrder(p, 'priya', '98765 43210', 'less spicy');
-  await p.click('#sendBtn'); await until(() => wa.length === 1);
-  const mem = JSON.parse(await p.evaluate(() => localStorage.getItem('amy-customer')));
-  assert.deepEqual(mem, { name: 'priya', phone: '9876543210' });                    // no note, nothing else
+  await p.evaluate(() => localStorage.setItem('amy-customer', JSON.stringify({ name: 'Old', phone: '9876543210' })));
   await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
-  assert.equal(await p.inputValue('#fName'), 'priya'); assert.equal(await p.inputValue('#fPhone'), '9876543210');
-  assert.equal(await p.inputValue('#fNote'), '');
-  assert.equal(await text(p, '#phoneCount'), '10/10');
-  assert.equal(await p.locator('#savedBox').isVisible(), true);
-  await p.click('#specialList .item:nth-child(1) [data-add]'); await p.click('#sendBtn'); await until(() => wa.length === 2);   // second order: no typing
-  await p.click('#newOrder'); await p.click('#forgetBtn');
-  assert.equal(await p.inputValue('#fName'), ''); assert.equal(await p.inputValue('#fPhone'), '');
   assert.equal(await p.evaluate(() => localStorage.getItem('amy-customer')), null);
-  assert.equal(await p.locator('#savedBox').isVisible(), false);
-  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
-  assert.equal(await p.inputValue('#fName'), '');
-  // junk in storage is cleaned (or ignored), and a blocked or broken storage never breaks the page
-  await p.evaluate(() => localStorage.setItem('amy-customer', JSON.stringify({ name: 'A1<b>x', phone: '+91 98765 43210 999' })));
-  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
-  assert.match(await p.inputValue('#fName'), /^[A-Za-z ]*$/); assert.ok((await p.inputValue('#fPhone')).length <= 10);
-  await p.evaluate(() => localStorage.setItem('amy-customer', '{not json'));
-  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])'); assert.equal(await p.inputValue('#fName'), '');
+  await p.click('#specialList .item:nth-child(1) [data-add]');
+  await fillOrder(p, 'less spicy'); await p.click('#sendBtn'); await until(() => wa.length === 1);
+  assert.equal(await p.evaluate(() => localStorage.getItem('amy-customer')), null);
+  assert.equal(await p.evaluate(() => Object.keys(localStorage).length), 0);                       // nothing at all is stored
   await srv.close();
 
   // 16. the owner page link shows only on a phone where the owner is signed in; there is no sign-in on this page

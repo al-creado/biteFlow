@@ -59,11 +59,10 @@
     }, []);
   }
 
-  function whatsappMessage({ forDate, name, phone, note, lines }) {
+  function whatsappMessage({ forDate, note, lines }) {
     const out = ['I would like to order for ' + dayLabel(forDate) + ':'];
     lines.forEach(l => out.push(l.qty + ' x ' + l.name + ' - ' + money(l.qty * l.price)));
     out.push('Total: ' + money(cartTotal(lines)));
-    out.push('Name: ' + String(name).trim() + ' · Phone: ' + formatPhone(phone));
     if (note && String(note).trim()) out.push('Note: ' + String(note).trim());
     return out.join('\n');
   }
@@ -75,26 +74,23 @@
   }
 
   // The document the website writes into the `orders` collection (biteFlow numbers it the next time it is open).
-  function buildOrder({ forDate, name, phone, note, lines, now }) {
-    let notes = 'Website order for ' + shortDayLabel(forDate) + ' · ' + formatPhone(phone);
+  // (no name or phone: the customer is the WhatsApp sender, and the order is matched to them there)
+  function buildOrder({ forDate, note, lines, now }) {
+    let notes = 'Website order for ' + shortDayLabel(forDate);
     if (note && String(note).trim()) notes += ' · ' + String(note).trim();
     return {
       status: 'new', provisional: true, num: 0, source: 'website',
       created: now, forDate, week: weekFor(forDate),
-      name: String(name).trim().slice(0, 60), phone,
       notes: notes.slice(0, 300),
       items: lines.map(l => ({ name: l.name, qty: Math.max(1, Math.floor(l.qty)), price: Number(l.price) }))
     };
   }
 
-  function validateOrderForm({ name, phone, lines, open }) {
+  function validateOrderForm({ lines, open }) {
     const errors = {};
-    if (!String(name || '').trim()) errors.name = 'Please tell us your name.';
-    const ten = normalizePhone(phone);
-    if (!ten) errors.phone = 'Please enter a 10 digit phone number.';
     if (!lines.length) errors.lines = 'Add at least one item.';
     if (!open) errors.closed = 'Orders for this day are closed.';
-    return { ok: Object.keys(errors).length === 0, errors, phone: ten };
+    return { ok: Object.keys(errors).length === 0, errors };
   }
 
   // ---------- owner page: planning a day ----------

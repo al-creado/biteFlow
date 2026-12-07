@@ -68,6 +68,9 @@ test('a website visitor can add one well-formed order', async () => {
   await assertSucceeds(setDoc(doc(anon(), 'orders', newId()), validOrder()));
   const noNotes = validOrder(); delete noNotes.notes;
   await assertSucceeds(setDoc(doc(anon(), 'orders', newId()), noNotes));
+  // the website no longer asks for a name or phone: an order without them is fine (and so is one from an older cached page that has them)
+  const anonymous = validOrder({ notes: 'Website order for Thu 3 Dec' }); delete anonymous.name; delete anonymous.phone;
+  await assertSucceeds(setDoc(doc(anon(), 'orders', newId()), anonymous));
 });
 
 test('a website visitor cannot add an order that is not exactly the expected shape', async () => {
@@ -96,7 +99,7 @@ test('a website visitor cannot add an order that is not exactly the expected sha
   for (const [why, data] of Object.entries(bad)) {
     await assertFails(setDoc(doc(anon(), 'orders', newId()), data), why);
   }
-  for (const key of ['status', 'provisional', 'num', 'source', 'created', 'forDate', 'week', 'name', 'phone', 'items']) {
+  for (const key of ['status', 'provisional', 'num', 'source', 'created', 'forDate', 'week', 'items']) {
     const d = validOrder(); delete d[key];
     await assertFails(setDoc(doc(anon(), 'orders', newId()), d), 'missing ' + key);
   }
