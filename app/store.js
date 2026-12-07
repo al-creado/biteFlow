@@ -39,6 +39,25 @@
   const orderDay = o => (isDayKey(o.forDate) ? o.forDate : dayKeyOf(o.created));
   const orderTotal = o => o.items.reduce((t, i) => t + i.qty * (i.price || 0), 0);
 
+  // The day's numbers for the board: what is sold (delivered), what is still to deliver (new + ready), and each item's share.
+  // Items are grouped by name without caring about capitals; the biggest first.
+  function daySummary(orders) {
+    const out = { orders: 0, total: 0, sold: { orders: 0, total: 0 }, pending: { orders: 0, total: 0 }, items: [] };
+    const byName = new Map();
+    orders.forEach(o => {
+      const t = orderTotal(o), bucket = o.status === 'delivered' ? out.sold : out.pending;
+      out.orders++; out.total += t; bucket.orders++; bucket.total += t;
+      o.items.forEach(i => {
+        const key = lc(i.name), amount = i.qty * (i.price || 0);
+        let e = byName.get(key); if (!e) { e = { name: i.name, c: i.c, qty: 0, total: 0, sold: 0 }; byName.set(key, e); }
+        e.qty += i.qty; e.total += amount; if (o.status === 'delivered') e.sold += amount;
+        if (!Number.isInteger(e.c) && Number.isInteger(i.c)) e.c = i.c;
+      });
+    });
+    out.items = [...byName.values()].sort((a, b) => b.total - a.total || b.qty - a.qty || a.name.localeCompare(b.name));
+    return out;
+  }
+
   function assignColors(products) {
     const used = new Set(products.filter(p => Number.isInteger(p.c)).map(p => p.c));
     products.forEach(p => {
@@ -474,5 +493,5 @@
     };
   }
 
-  return { KEY, PALETTE_SIZE, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
+  return { KEY, PALETTE_SIZE, daySummary, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
 });

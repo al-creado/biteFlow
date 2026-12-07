@@ -102,3 +102,9 @@ When you are signed in, biteFlow uses the same menu as the website:
 ## The board is daily
 
 biteFlow shows one day at a time. Use the arrows, the list under the date, or the calendar button to move between days. Order numbers restart at #1 each day; Orders, Total, Clear delivered and Export to Excel all cover the day on screen. Old orders keep their numbers.
+
+## Sales for the day
+
+- **biteFlow:** a panel under the day bar shows, for the day on the board: **Sold** (delivered orders), **To deliver** (new + ready) and **Day total**, with a **By item** list (quantity and value of each item, biggest first). It updates as you move cards.
+- **Owner page:** the same figures for the day you are planning, in a **Sales this day** card at the top (press **Refresh** to pick up newer orders). Only the signed-in owner can read orders, so this never appears on the customer page.
+- An order counts on the day it is *for*; older orders with no day count on the day they were made.

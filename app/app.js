@@ -296,14 +296,23 @@ function renderWeek() {
   $('#wkDate').textContent = Store.dayLabel(d);
   $('#wkChip').textContent = dayChip(d);
   $('#wkChip').dataset.kind = dayKind(d);
-  $('#wkOrders').textContent = sum.orders;
-  $('#wkTotal').textContent = money(sum.total);
+  renderSummary();
   jumpPicker.setValue(d);
   $('#menuLbl').textContent = (state.week === state.currentWeek ? "This weekend's" : Store.weekLabel(state.week)) + ' menu';
   $('#menuChips').innerHTML = state.products.length
     ? state.products.map(p => `<span class="mchip" style="${colorStyle(p.name, p.c)}"><i class="dot" style="background:${colorOf(p.name, p.c)[1]}"></i>${esc(p.name)} <b>${money(p.price)}</b></span>`).join('')
     : '<span class="mnone">No menu yet. Tap Menu for this weekend to add items.</span>';
   if (!$('#wkPop').hidden) renderWeekPop();
+}
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+function renderSummary() {                                      // the day's sales: sold (delivered), still to deliver, the whole day, and each item
+  const sm = Store.daySummary(state.orders);
+  $('#sumSold').textContent = money(sm.sold.total); $('#sumSoldN').textContent = sm.sold.orders + ' delivered';
+  $('#sumPend').textContent = money(sm.pending.total); $('#sumPendN').textContent = plural(sm.pending.orders, 'order');
+  $('#sumAll').textContent = money(sm.total); $('#sumAllN').textContent = plural(sm.orders, 'order');
+  $('#sumItems').innerHTML = sm.items.length
+    ? sm.items.map(i => `<li><span class="sn"><i class="dot" style="background:${colorOf(i.name, i.c)[1]}"></i>${esc(i.name)}</span><span class="sq">${i.qty}×</span><b>${money(i.total)}</b></li>`).join('')
+    : '<li class="none">No orders yet</li>';
 }
 function renderWeekPop() {
   const tomorrow = Store.addDays(state.currentDay, 1);

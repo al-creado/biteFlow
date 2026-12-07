@@ -480,6 +480,44 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   assert.ok(r.x >= 0 && r.x + r.width <= 360 && r.y >= 0 && r.y + r.height <= 900, 'time pop-up fits: ' + JSON.stringify(r));
   await srv.close();
 
+  // 16. sales for the day on the page: sold (delivered), still to deliver, the whole day, and each item
+  const ms = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  const O = (status, items, over = {}) => ({ num: 1, status, created: ms(2026, 12, 3), name: 'x', notes: '', items, ...over });
+  const SALES = [
+    ['orders/a', O('delivered', [{ name: 'Chicken Croquette', qty: 2, price: 20 }, { name: 'Custard Caramel', qty: 1, price: 50 }], { forDate: FRI })],
+    ['orders/b', O('new', [{ name: 'Chicken Croquette', qty: 1, price: 20 }], { forDate: FRI, source: 'website' })],
+    ['orders/c', O('ready', [{ name: 'chicken croquette', qty: 3, price: 20 }], { created: ms(2026, 12, 4, 9) })],       // an older order with no day: counts on the day it was made
+    ['orders/d', O('delivered', [{ name: 'Custard Caramel', qty: 4, price: 50 }], { forDate: SAT })],                      // another day: not counted
+    ['orders/e', O('delivered', [{ name: 'Custard Caramel', qty: 9, price: 50 }], { forDate: FRI, created: ms(2026, 12, 4, 23) })]  // counted once, not twice
+  ];
+  ({ p, srv } = await open({ seed: SALES })); await ready(p);
+  await p.waitForFunction(() => document.querySelector('#salesAllN').textContent !== '…');
+  assert.equal(await text(p, '#dLabel'), 'Friday, 4 Dec');
+  assert.equal(await text(p, '#salesSold'), '₹540');                  // 40 + 50 + 450 delivered
+  assert.equal(await text(p, '#salesSoldN'), '2 delivered');
+  assert.equal(await text(p, '#salesPend'), '₹80');                    // 20 new + 60 ready
+  assert.equal(await text(p, '#salesPendN'), '2 orders');
+  assert.equal(await text(p, '#salesAll'), '₹620'); assert.equal(await text(p, '#salesAllN'), '4 orders');
+  await p.click('#salesDetails summary');
+  assert.match(await text(p, '#salesItems'), /Custard Caramel.*10×.*₹500.*Chicken Croquette.*6×.*₹120/s);   // biggest first, capitals ignored
+  await pickDate(p, '#dPick', SAT);                                    // another day: its own figures
+  await p.waitForFunction(() => document.querySelector('#salesAllN').textContent === '1 order');
+  assert.equal(await text(p, '#salesAll'), '₹200'); assert.equal(await text(p, '#salesSold'), '₹200');
+  await pickDate(p, '#dPick', '2026-12-20');                           // a day with nothing
+  await p.waitForFunction(() => document.querySelector('#salesAllN').textContent === '0 orders');
+  assert.equal(await text(p, '#salesAll'), '₹0');
+  assert.match(await text(p, '#salesItems'), /No orders yet/);
+  await p.evaluate(() => { window.__server.data.set('orders/z', { num: 1, status: 'delivered', created: 1, forDate: '2026-12-20', name: 'late', notes: '', items: [{ name: 'Brownie', qty: 1, price: 70 }] }); });
+  await p.click('#salesRefresh');                                      // pick up orders that came in since
+  await p.waitForFunction(() => document.querySelector('#salesAll').textContent === '₹70');
+  await srv.close();
+  // not allowed to read orders (or offline): a quiet message, the rest of the page still works
+  ({ p, srv } = await open({ denyOrders: true })); await ready(p);
+  await p.waitForFunction(() => !document.querySelector('#salesNote').hidden);
+  assert.match(await text(p, '#salesNote'), /Could not load/);
+  assert.equal(await p.locator('#specialPicks .pick').count(), 3);
+  await srv.close();
+
   assert.deepEqual(errs, []);
   await b.close();
   console.log('owner OK');

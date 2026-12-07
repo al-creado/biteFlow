@@ -680,3 +680,22 @@ test('items that only exist inside past orders join the shared items too, with t
   assert.deepEqual(A.snap().products.map(p => [p.name, p.price]).sort(), [['Brownie Box', 260], ['orders only', 35]].sort());
   assert.equal(server.count('siteItems'), 2);                                              // Brownie Box once: it was on a menu, so the menu price wins
 });
+
+// ---------- the day's totals ----------
+test('daySummary: sold = delivered orders, still to deliver = new + ready, plus a per-item breakdown', () => {
+  const o = (status, items) => ({ id: Math.random(), status, items });
+  const s = Store.daySummary([
+    o('delivered', [{ name: 'Croquette', qty: 2, price: 100, c: 0 }, { name: 'Sandwich', qty: 1, price: 75, c: 1 }]),
+    o('new', [{ name: 'Croquette', qty: 1, price: 100, c: 0 }]),
+    o('ready', [{ name: 'Sandwich', qty: 2, price: 75, c: 1 }, { name: 'Free Sample', qty: 1, price: 0 }]),
+    o('delivered', [{ name: 'croquette', qty: 3, price: 100 }])
+  ]);
+  assert.deepEqual([s.sold.orders, s.sold.total], [2, 575]);
+  assert.deepEqual([s.pending.orders, s.pending.total], [2, 250]);
+  assert.deepEqual([s.orders, s.total], [4, 825]);
+  assert.deepEqual(s.items.map(i => [i.name, i.qty, i.total, i.sold]), [['Croquette', 6, 600, 500], ['Sandwich', 3, 225, 75], ['Free Sample', 1, 0, 0]]);   // grouped by name ignoring capitals, biggest first
+  assert.equal(s.items[0].c, 0);
+});
+test('daySummary of an empty day is all zeros', () => {
+  assert.deepEqual(Store.daySummary([]), { orders: 0, total: 0, sold: { orders: 0, total: 0 }, pending: { orders: 0, total: 0 }, items: [] });
+});

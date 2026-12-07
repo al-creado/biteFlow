@@ -89,6 +89,42 @@
     } catch (e) { /* the tags are a bonus: keep the saved list and try again next time */ }
   }
 
+  // ---------- sales for the day ----------
+  // Orders are read here (the owner can; customers cannot). An order belongs to the day it is FOR (`forDate`); older orders
+  // with no day belong to the day they were made, so both kinds are asked for and each is counted once.
+  let salesToken = 0;
+  async function loadSales() {
+    const key = state.dayKey, token = ++salesToken;
+    const [y, m, d] = key.split('-').map(Number);
+    const start = new Date(y, m - 1, d).getTime(), end = new Date(y, m - 1, d + 1).getTime();
+    $('#salesNote').hidden = true;
+    try {
+      const [byDay, byMade] = await Promise.all([
+        FB.getDocs(FB.query(FB.collection(db, 'orders'), FB.where('forDate', '==', key))),
+        FB.getDocs(FB.query(FB.collection(db, 'orders'), FB.where('created', '>=', start), FB.where('created', '<', end)))
+      ]);
+      if (token !== salesToken) return;                               // another day was chosen meanwhile
+      const seen = new Map();
+      [...byDay.docs, ...byMade.docs].forEach(doc => seen.set(doc.id, doc.data()));
+      const orders = [...seen.values()].filter(o => Array.isArray(o.items) && window.Store.orderDay(o) === key);
+      paintSales(window.Store.daySummary(orders));
+    } catch (e) {
+      if (token !== salesToken) return;
+      paintSales(window.Store.daySummary([]), true);
+      $('#salesNote').textContent = 'Could not load the sales for this day. Check your connection and press Refresh.'; $('#salesNote').hidden = false;
+    }
+  }
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  function paintSales(sm, failed) {
+    $('#salesSold').textContent = Core.money(sm.sold.total); $('#salesSoldN').textContent = failed ? '–' : sm.sold.orders + ' delivered';
+    $('#salesPend').textContent = Core.money(sm.pending.total); $('#salesPendN').textContent = failed ? '–' : plural(sm.pending.orders, 'order');
+    $('#salesAll').textContent = Core.money(sm.total); $('#salesAllN').textContent = failed ? '–' : plural(sm.orders, 'order');
+    $('#salesItems').innerHTML = sm.items.length
+      ? sm.items.map(i => `<li><span class="sn">${esc(i.name)}</span><span class="sq">${i.qty}×</span><b>${Core.money(i.total)}</b></li>`).join('')
+      : '<li class="none">No orders yet</li>';
+  }
+  $('#salesRefresh').addEventListener('click', loadSales);
+
   // ---------- the day being planned ----------
   function loadPicks() {
     const day = state.days[state.dayKey];
@@ -99,6 +135,7 @@
   function setDay(key) {
     state.dayKey = key; say('');
     loadPicks(); renderAll();
+    $('#salesAllN').textContent = '…'; loadSales();
   }
   const itemById = id => state.items.find(i => i.id === id);
   const pickerList = () => Core.pickerItems(state.items, { items: Object.keys(state.picks).map(id => ({ id })) });

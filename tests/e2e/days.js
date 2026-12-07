@@ -35,9 +35,15 @@ const { pickDate } = require('../helpers/pick.js');
 
   // 2. an order updates the day's totals
   await makeOrder('anna');
-  assert.equal(await text('#wkOrders'), '1');
+  assert.equal(await text('#sumAllN'), '1 order');
   assert.equal(await p.locator('.card .num').first().textContent(), '#1');
-  assert.match(await text('#wkTotal'), /₹100/);
+  assert.equal(await text('#sumAll'), '₹100'); assert.equal(await text('#sumSold'), '₹0'); assert.equal(await text('#sumPend'), '₹100');   // not delivered yet
+  assert.equal(await p.locator('#sumDetails').evaluate(d => d.open), false);
+  await p.click('#sumDetails summary');
+  assert.match(await text('#sumItems'), /Chicken Cheese Croquette.*1×.*₹100/s);
+  await p.click('#sumDetails summary');
+  await p.locator('.card [data-act=next]').first().click(); await p.locator('.col[data-status=ready] [data-act=next]').first().click();   // ready, then delivered
+  assert.equal(await text('#sumSold'), '₹100'); assert.equal(await text('#sumPend'), '₹0'); assert.equal(await text('#sumSoldN'), '1 delivered');
 
   // 3. next day: empty board, numbers restart, the order dialog says which day it is for (the menu is still this weekend's)
   await p.click('#wkNext');
@@ -50,7 +56,7 @@ const { pickDate } = require('../helpers/pick.js');
   await p.click('#cancelBtn');
   await makeOrder('bella');
   assert.equal(await p.locator('.card .num').first().textContent(), '#1');
-  assert.equal(await text('#wkOrders'), '1');
+  assert.equal(await text('#sumAllN'), '1 order'); assert.equal(await text('#sumSold'), '₹0');          // each day has its own totals
 
   // 4. the day after is in the next weekend: no menu yet, copy last weekend's menu
   await p.click('#wkNext');
@@ -85,7 +91,7 @@ const { pickDate } = require('../helpers/pick.js');
   // 7. survives a reload (and opens on today)
   await p.reload();
   assert.equal(await text('#wkSmall'), 'Today');
-  assert.equal(await text('#wkOrders'), '1');
+  assert.equal(await text('#sumAllN'), '1 order');
 
   // 8. phone: the bar fits without sideways scrolling, the calendar button is easy to hit
   const m = await ctx.newPage(); await m.setViewportSize({ width: 390, height: 800 });
