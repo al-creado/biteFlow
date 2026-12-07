@@ -58,7 +58,7 @@ const SEED = [
   };
   const text = (p, s) => p.textContent(s);
   const until = async (fn, ms = 10000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out waiting'); await new Promise(r => setTimeout(r, 25)); } };
-  const fillOrder = async (p, note = '') => { await p.fill('#fNote', note); };
+  const fillOrder = async (p, note = '', name = 'Priya') => { await p.fill('#fName', name); await p.fill('#fNote', note); };
 
   // 1. a posted day: tabs, banner, specials, every day, sold out, cart
   let { p, srv, wa, saved } = await open();
@@ -92,9 +92,24 @@ const SEED = [
   assert.equal(await text(p, '#total'), '₹120');
 
   assert.equal(await p.locator('#sendBtn').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(199, 59, 133)');   // the same deep pink as biteFlow's main buttons
-  // 3. no name or phone is asked for (WhatsApp shows who is writing); an empty cart is refused and nothing is saved
-  assert.equal(await p.locator('#fName, #fPhone, #phoneCount, #savedBox').count(), 0);
-  assert.equal(await p.locator('#form input:not([type=hidden]), #form textarea').count(), 1);                // only the note is left
+  // 3. only the name is asked for (no phone: WhatsApp shows the number); a missing name or an empty cart is refused and nothing is saved
+  assert.equal(await p.locator('#fPhone, #phoneCount, #phoneErr, #savedBox').count(), 0);
+  assert.equal(await p.locator('#form input:not([type=hidden]), #form textarea').count(), 2);                // the name and the note
+  await p.click('#sendBtn');
+  assert.equal(await text(p, '#nameErr'), 'Please tell us your name.');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'fName');
+  assert.equal(await p.getAttribute('#fName', 'aria-invalid'), 'true');
+  assert.equal(saved.length, 0); assert.equal(wa.length, 0);
+  await p.fill('#fName', ''); await p.locator('#fName').pressSequentially('Priya123 <b>Sharma</b>');
+  assert.equal(await p.inputValue('#fName'), 'Priya bSharmab');                                               // letters, spaces and . ' - only
+  await p.fill('#fName', 'x'.repeat(80)); assert.equal((await p.inputValue('#fName')).length, 60);
+  await p.fill('#fName', 'प्रिया शर्मा'); assert.equal(await p.inputValue('#fName'), 'प्रिया शर्मा');
+  await p.fill('#fName', "D'Souza-Rao Jr."); assert.equal(await p.inputValue('#fName'), "D'Souza-Rao Jr.");
+  await p.fill('#fName', 'A'); await p.locator('#fName').blur();
+  assert.equal(await text(p, '#nameErr'), 'Your name needs at least 2 letters.');
+  await p.locator('#fName').focus(); await p.keyboard.press('End'); await p.keyboard.type('b');
+  assert.equal(await text(p, '#nameErr'), '');                                                                 // and the message goes the moment it is right
+  await p.fill('#fName', 'Priya');
   await p.click('#days .day:nth-child(2)');
   await p.click('#sendBtn');
   assert.equal(await text(p, '#formErr'), 'Add at least one item.');
@@ -118,12 +133,12 @@ const SEED = [
   assert.equal(url.pathname, '/919819902286');
   assert.equal(url.searchParams.get('text'), [
     'I would like to order for Thursday, 3 Dec:', '2 x Chicken Mayo Sandwich - ₹120', 'Total: ₹120',
-    'Note: No mayo please'].join('\n'));
+    'Name: Priya', 'Note: No mayo please'].join('\n'));
   assert.equal(saved.length, 1);
   assert.match(saved[0].path, /^orders\/web-\d+-[a-z0-9]+$/);
   const d = saved[0].data;
-  assert.deepEqual(Object.keys(d).sort(), ['created', 'forDate', 'items', 'notes', 'num', 'provisional', 'source', 'status', 'week']);   // no name or phone
-  assert.deepEqual([d.status, d.provisional, d.num, d.source, d.forDate, d.week], ['new', true, 0, 'website', THU, '2026-12-06']);
+  assert.deepEqual(Object.keys(d).sort(), ['created', 'forDate', 'items', 'name', 'notes', 'num', 'provisional', 'source', 'status', 'week']);   // the name, no phone
+  assert.deepEqual([d.status, d.provisional, d.num, d.source, d.forDate, d.week, d.name], ['new', true, 0, 'website', THU, '2026-12-06', 'Priya']);
   assert.equal(d.created, new Date(2026, 11, 3, 8, 0).getTime());
   assert.equal(d.notes, 'Website order for Thu 3 Dec · No mayo please');
   assert.deepEqual(d.items, [{ name: 'Chicken Mayo Sandwich', qty: 2, price: 60 }]);

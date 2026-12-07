@@ -59,10 +59,11 @@
     }, []);
   }
 
-  function whatsappMessage({ forDate, note, lines }) {
+  function whatsappMessage({ forDate, name, note, lines }) {
     const out = ['I would like to order for ' + dayLabel(forDate) + ':'];
     lines.forEach(l => out.push(l.qty + ' x ' + l.name + ' - ' + money(l.qty * l.price)));
     out.push('Total: ' + money(cartTotal(lines)));
+    out.push('Name: ' + String(name).trim());
     if (note && String(note).trim()) out.push('Note: ' + String(note).trim());
     return out.join('\n');
   }
@@ -74,20 +75,22 @@
   }
 
   // The document the website writes into the `orders` collection (biteFlow numbers it the next time it is open).
-  // (no name or phone: the customer is the WhatsApp sender, and the order is matched to them there)
-  function buildOrder({ forDate, note, lines, now }) {
+  // (only the name is asked for: the phone number is the WhatsApp sender's own)
+  function buildOrder({ forDate, name, note, lines, now }) {
     let notes = 'Website order for ' + shortDayLabel(forDate);
     if (note && String(note).trim()) notes += ' · ' + String(note).trim();
     return {
       status: 'new', provisional: true, num: 0, source: 'website',
       created: now, forDate, week: weekFor(forDate),
+      name: String(name).trim().slice(0, 60),
       notes: notes.slice(0, 300),
       items: lines.map(l => ({ name: l.name, qty: Math.max(1, Math.floor(l.qty)), price: Number(l.price) }))
     };
   }
 
-  function validateOrderForm({ lines, open }) {
+  function validateOrderForm({ name, lines, open }) {
     const errors = {};
+    if (!String(name || '').trim()) errors.name = 'Please tell us your name.';
     if (!lines.length) errors.lines = 'Add at least one item.';
     if (!open) errors.closed = 'Orders for this day are closed.';
     return { ok: Object.keys(errors).length === 0, errors };

@@ -73,18 +73,19 @@ test('the cart adds up', () => {
 });
 
 test('the WhatsApp message is typed out in full', () => {
-  const msg = Core.whatsappMessage({ forDate: THU, note: '', lines });
+  const msg = Core.whatsappMessage({ forDate: THU, name: ' Priya ', note: '', lines });
   assert.equal(msg, [
     'I would like to order for Thursday, 3 Dec:',
     '2 x Chicken Mayo Sandwich - ₹120',
-    'Total: ₹120'
-  ].join('\n'));                                                   // no name or number: WhatsApp already shows who is writing
-  const withNote = Core.whatsappMessage({ forDate: THU, note: 'No mayo please', lines });
+    'Total: ₹120',
+    'Name: Priya'                                                   // just the name: WhatsApp already shows the number
+  ].join('\n'));
+  const withNote = Core.whatsappMessage({ forDate: THU, name: 'Priya', note: 'No mayo please', lines });
   assert.equal(withNote.split('\n').pop(), 'Note: No mayo please');
 });
 
 test('the WhatsApp link carries the message for the right number', () => {
-  const msg = Core.whatsappMessage({ forDate: THU, note: '', lines });
+  const msg = Core.whatsappMessage({ forDate: THU, name: 'Priya', note: '', lines });
   const link = Core.whatsappLink(Core.WHATSAPP_NUMBER, msg);
   assert.ok(link.startsWith('https://wa.me/919819902286?text='));
   assert.equal(decodeURIComponent(link.split('?text=')[1]), msg);
@@ -94,26 +95,27 @@ test('the WhatsApp link carries the message for the right number', () => {
 
 test('the order document has exactly the shape the rules accept', () => {
   const now = at(2026, 12, 3, 8, 30);
-  const o = Core.buildOrder({ forDate: THU, note: '', lines, now });
+  const o = Core.buildOrder({ forDate: THU, name: '  Priya ', note: '', lines, now });
   assert.deepEqual(o, {
     status: 'new', provisional: true, num: 0, source: 'website', created: now, forDate: THU, week: '2026-12-06',
-    notes: 'Website order for Thu 3 Dec',
+    name: 'Priya', notes: 'Website order for Thu 3 Dec',
     items: [{ name: 'Chicken Mayo Sandwich', qty: 2, price: 60 }]
   });
-  // the same key checks the rules make (name and phone are no longer asked for, so they are optional there)
+  // the same key checks the rules make (the name is optional there, the phone is no longer asked for)
   const allowed = ['status', 'provisional', 'num', 'source', 'created', 'forDate', 'week', 'name', 'phone', 'notes', 'items'];
   const required = ['status', 'provisional', 'num', 'source', 'created', 'forDate', 'week', 'items'];
   assert.ok(Object.keys(o).every(k => allowed.includes(k)));
   assert.ok(required.every(k => k in o));
-  assert.ok(!('name' in o) && !('phone' in o));
+  assert.ok('name' in o && !('phone' in o)); assert.ok(o.name.length > 0 && o.name.length <= 60);
 });
 
 test('a customer note is added to the notes, and the notes never exceed the limit', () => {
   const now = at(2026, 12, 3, 8, 30);
-  const o = Core.buildOrder({ forDate: THU, note: ' No mayo ', lines, now });
+  const o = Core.buildOrder({ forDate: THU, name: 'Priya', note: ' No mayo ', lines, now });
   assert.equal(o.notes, 'Website order for Thu 3 Dec · No mayo');
-  const long = Core.buildOrder({ forDate: THU, note: 'x'.repeat(900), lines, now });
+  const long = Core.buildOrder({ forDate: THU, name: 'Priya', note: 'x'.repeat(900), lines, now });
   assert.ok(long.notes.length <= 300);
+  assert.equal(Core.buildOrder({ forDate: THU, name: 'x'.repeat(100), note: '', lines, now }).name.length, 60);
 });
 
 test('order ids are unique-looking and safe', () => {
@@ -122,11 +124,11 @@ test('order ids are unique-looking and safe', () => {
 });
 
 test('the form is checked before anything is sent', () => {
-  assert.deepEqual(Core.validateOrderForm({ lines, open: true }), { ok: true, errors: {} });
-  const bad = Core.validateOrderForm({ lines: [], open: false });
+  assert.deepEqual(Core.validateOrderForm({ name: 'Priya', lines, open: true }), { ok: true, errors: {} });
+  const bad = Core.validateOrderForm({ name: ' ', lines: [], open: false });
   assert.equal(bad.ok, false);
-  assert.deepEqual(Object.keys(bad.errors).sort(), ['closed', 'lines']);
-  assert.deepEqual(Object.keys(Core.validateOrderForm({ lines, open: false }).errors), ['closed']);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ['closed', 'lines', 'name']);
+  assert.deepEqual(Object.keys(Core.validateOrderForm({ name: 'A', lines, open: false }).errors), ['closed']);
 });
 
 test('cart lines come from the menu and the chosen quantities, skipping sold-out and unknown items', () => {

@@ -130,19 +130,20 @@
     e.preventDefault();
     if (state.sending) return;
     const key = state.dayKey, lines = linesOf(key);
-    const v = Core.validateOrderForm({ lines, open: isOpenNow(key) });
+    const nameOk = nameBox.check();
+    const v = Core.validateOrderForm({ name: $('#fName').value, lines, open: isOpenNow(key) });
     $('#formErr').textContent = v.errors.closed || v.errors.lines || '';
-    if (!v.ok) return;
+    if (!nameOk || !v.ok) { if (!nameOk) $('#fName').focus(); return; }
     state.sending = true;
     const btn = $('#sendBtn'); btn.disabled = true; $('span', btn).textContent = 'Opening WhatsApp…';
     const now = Date.now(), note = $('#fNote').value;
-    const message = Core.whatsappMessage({ forDate: key, note, lines });
+    const message = Core.whatsappMessage({ forDate: key, name: $('#fName').value, note, lines });
     const link = Core.whatsappLink(Core.WHATSAPP_NUMBER, message);
     // 1. keep a copy for biteFlow, but 2. never wait for it longer than SAVE_WAIT_MS and never let it stop WhatsApp
     let saved = Promise.resolve();
     try {
       if (db) {
-        const order = Core.buildOrder({ forDate: key, note, lines, now });
+        const order = Core.buildOrder({ forDate: key, name: $('#fName').value, note, lines, now });
         saved = Promise.resolve(FB.setDoc(FB.doc(db, 'orders', Core.makeOrderId(now)), order)).catch(() => {});
       }
     } catch (err) { saved = Promise.resolve(); }
@@ -165,9 +166,10 @@
   }
 
   // text boxes: cleaned while typing, with a message under them when something is wrong
+  const nameBox = V.bind($('#fName'), { clean: V.cleanName, validate: V.nameError, errorEl: $('#nameErr') });
   const noteBox = V.bind($('#fNote'), { clean: raw => V.cleanText(raw, V.MAX_NOTE), counterEl: $('#noteCount'), max: V.MAX_NOTE });
 
-  // Earlier versions remembered a name and number on this phone; nothing is asked for any more, so clear what is left.
+  // Earlier versions remembered a name and number on this phone; nothing is kept now, so clear what is left.
   try { localStorage.removeItem('amy-customer'); } catch (e) { /* storage blocked: nothing to clear */ }
 
   // ---------- wiring ----------
