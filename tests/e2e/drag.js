@@ -18,7 +18,7 @@ const { serve } = require('../helpers/serve.js');
   const drag = async (card, col, steps = 8) => {
     const a = await card.boundingBox(), t = await p.locator(`.col[data-status=${col}]`).boundingBox();
     await p.mouse.move(a.x + 40, a.y + a.height / 2 - 14); await p.mouse.down();
-    await p.mouse.move(t.x + t.width / 2, t.y + 70, { steps }); 
+    await p.mouse.move(t.x + 30, t.y + 70, { steps }); 
     return t;
   };
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('main .card')).userSelect), 'none');

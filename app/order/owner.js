@@ -118,6 +118,9 @@
     $('#salesSold').textContent = Core.money(sm.sold.total); $('#salesSoldN').textContent = failed ? '–' : sm.sold.orders + ' delivered';
     $('#salesPend').textContent = Core.money(sm.pending.total); $('#salesPendN').textContent = failed ? '–' : plural(sm.pending.orders, 'order');
     $('#salesAll').textContent = Core.money(sm.total); $('#salesAllN').textContent = failed ? '–' : plural(sm.orders, 'order');
+    const sold = sm.total ? Math.round(sm.sold.total / sm.total * 100) : 0, pend = sm.total ? 100 - sold : 0, bar = $('#salesBar');
+    $('.ds-bs', bar).style.width = sold + '%'; $('.ds-bp', bar).style.width = pend + '%';
+    bar.setAttribute('aria-label', sm.total ? sold + '% of the day is sold, ' + pend + '% is still to deliver' : 'Nothing sold yet');
     $('#salesItems').innerHTML = sm.items.length
       ? sm.items.map(i => `<li><span class="sn">${esc(i.name)}</span><span class="sq">${i.qty}×</span><b>${Core.money(i.total)}</b></li>`).join('')
       : '<li class="none">No orders yet</li>';

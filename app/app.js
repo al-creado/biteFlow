@@ -300,13 +300,19 @@ function renderWeek() {
   if (!$('#wkPop').hidden) renderWeekPop();
 }
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+function paintBar(bar, sm) {                                    // sold vs still to deliver, as a share of the day
+  const sold = sm.total ? Math.round(sm.sold.total / sm.total * 100) : 0, pend = sm.total ? 100 - sold : 0;
+  $('.ds-bs', bar).style.width = sold + '%'; $('.ds-bp', bar).style.width = pend + '%';
+  bar.setAttribute('aria-label', sm.total ? sold + '% of the day is sold, ' + pend + '% is still to deliver' : 'Nothing sold yet');
+}
 function renderSummary() {                                      // the day's sales: sold (delivered), still to deliver, the whole day, and each item
   const sm = Store.daySummary(state.orders);
   $('#sumSold').textContent = money(sm.sold.total); $('#sumSoldN').textContent = sm.sold.orders + ' delivered';
   $('#sumPend').textContent = money(sm.pending.total); $('#sumPendN').textContent = plural(sm.pending.orders, 'order');
   $('#sumAll').textContent = money(sm.total); $('#sumAllN').textContent = plural(sm.orders, 'order');
+  paintBar($('#sumBar'), sm);
   $('#sumItems').innerHTML = sm.items.length
-    ? sm.items.map(i => `<li><span class="sn"><i class="dot" style="background:${colorOf(i.name, i.c)[1]}"></i>${esc(i.name)}</span><span class="sq">${i.qty}×</span><b>${money(i.total)}</b></li>`).join('')
+    ? sm.items.map(i => `<li><span class="sn"><i class="dot" style="background:${colorOf(i.name, i.c)[1]}"></i><span>${esc(i.name)}</span></span><span class="sq">${i.qty}×</span><b>${money(i.total)}</b></li>`).join('')
     : '<li class="none">No orders yet</li>';
 }
 function renderWeekPop() {

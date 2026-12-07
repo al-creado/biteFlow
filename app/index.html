@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="stylesheet" href="style.css?v=41">
 <link rel="stylesheet" href="order/pickers.css?v=2">
 </head>
 <body>
@@ -52,12 +52,13 @@
   <div id="wkPop" class="pop" role="listbox" hidden></div>
 </section>
 <section class="daysum" id="daySum" aria-label="Sales for this day">
-  <div class="tiles">
-    <div class="tile sold"><small>Sold</small><b id="sumSold">&#8377;0</b><span id="sumSoldN">0 delivered</span></div>
-    <div class="tile"><small>To deliver</small><b id="sumPend">&#8377;0</b><span id="sumPendN">0 orders</span></div>
-    <div class="tile all"><small>Day total</small><b id="sumAll">&#8377;0</b><span id="sumAllN">0 orders</span></div>
+  <div class="ds-tiles">
+    <div class="ds-tile ds-all"><small>Day total</small><b id="sumAll">&#8377;0</b><span id="sumAllN">0 orders</span></div>
+    <div class="ds-tile ds-sold"><small>Sold</small><b id="sumSold">&#8377;0</b><span id="sumSoldN">0 delivered</span></div>
+    <div class="ds-tile ds-pend"><small>To deliver</small><b id="sumPend">&#8377;0</b><span id="sumPendN">0 orders</span></div>
   </div>
-  <details class="sumitems" id="sumDetails"><summary>By item</summary><ul id="sumItems"></ul></details>
+  <div class="ds-bar" id="sumBar" role="img" aria-label="Nothing sold yet"><i class="ds-bs"></i><i class="ds-bp"></i></div>
+  <details class="ds-items" id="sumDetails"><summary>By item</summary><ul id="sumItems"></ul></details>
 </section>
 <div class="menubar" id="menuBar"><span class="lbl2" id="menuLbl">This weekend's menu</span><span id="menuChips" class="mchips"></span></div>
 <main>
