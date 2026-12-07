@@ -189,20 +189,20 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   const box = await p.locator('.pick .chk').first().boundingBox();
   assert.ok(box.height >= 44, 'tick rows are at least 44px tall: ' + box.height);
   // the account row (customer page link + Sign out) sits above the day navigation, side by side, never wrapping below it
-  const link = await p.locator('a.linkbtn').boundingBox(), out = await p.locator('#signOut').boundingBox(), prev = await p.locator('#dPrev').boundingBox();
+  const link = await p.locator('a.linkbtn[target=_blank]').boundingBox(), out = await p.locator('#signOut').boundingBox(), prev = await p.locator('#dPrev').boundingBox();
   assert.ok(Math.abs(link.y - out.y) < 6, 'link and Sign out share a row');
   assert.ok(out.y + out.height <= prev.y, 'the account row is above the day navigation');
   assert.ok(link.height >= 44 && out.height >= 44, 'both are real buttons');
   assert.ok(link.height <= 56 && out.height <= 56, 'labels stay on one line: ' + link.height);
-  assert.equal(await p.getAttribute('a.linkbtn', 'href'), './'); assert.equal(await p.getAttribute('a.linkbtn', 'target'), '_blank');
-  assert.match(await p.getAttribute('a.linkbtn', 'rel'), /noopener/);
-  assert.match(await text(p, 'a.linkbtn'), /View customer page/);
+  assert.equal(await p.getAttribute('a.linkbtn[target=_blank]', 'href'), './'); assert.equal(await p.getAttribute('a.linkbtn[target=_blank]', 'target'), '_blank');
+  assert.match(await p.getAttribute('a.linkbtn[target=_blank]', 'rel'), /noopener/);
+  assert.match(await text(p, 'a.linkbtn[target=_blank]'), /View customer page/);
   for (const sel of ['#dPrev', '#dNext', '#publish']) { const bb = await p.locator(sel).boundingBox(); assert.ok(bb.height >= 44 && bb.width >= 44, sel + ' too small'); }
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/owner-phone.png', fullPage: true });
   await srv.close();
   ({ p, srv } = await open({ width: 1200 }));
   await ready(p);
-  { const l2 = await p.locator('a.linkbtn').boundingBox(), o2 = await p.locator('#signOut').boundingBox(), d2 = await p.locator('#dPrev').boundingBox(), c2 = await p.locator('#status').boundingBox();
+  { const l2 = await p.locator('a.linkbtn[target=_blank]').boundingBox(), o2 = await p.locator('#signOut').boundingBox(), d2 = await p.locator('#dPrev').boundingBox(), c2 = await p.locator('#status').boundingBox();
     assert.ok(Math.abs(l2.y - o2.y) < 6 && o2.y + o2.height <= d2.y, 'same layout on a wide screen');
     assert.ok(Math.abs(c2.y - d2.y) < 40, 'the day navigation stays on one row'); }
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/owner-desktop.png' });
@@ -478,6 +478,15 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   for (const sel of ['.pk-time .pk-opt', '.pk-time .pk-done']) { const bb = await p.locator(sel).first().boundingBox(); assert.ok(bb.height >= 44, sel + ' is at least 44px tall'); }
   r = await p.locator('.pk-time:not([hidden])').boundingBox();
   assert.ok(r.x >= 0 && r.x + r.width <= 360 && r.y >= 0 && r.y + r.height <= 900, 'time pop-up fits: ' + JSON.stringify(r));
+  await srv.close();
+
+  // 15b. the way back to biteFlow sits in the top row next to the customer page link and Sign out, and fits a phone
+  ({ p, srv } = await open({ width: 360 })); await ready(p);
+  assert.equal(await p.getAttribute('#toBiteFlow', 'href'), '../index.html');
+  const row3 = await Promise.all(['#toBiteFlow', '.toolbar a[target=_blank]', '#signOut'].map(sel => p.locator(sel).boundingBox()));
+  assert.ok(row3.every(r => r.height >= 44 && r.x >= 0 && r.x + r.width <= 360), 'the three buttons fit: ' + JSON.stringify(row3));
+  assert.ok(row3[0].x + row3[0].width <= row3[1].x && row3[1].x + row3[1].width <= row3[2].x, 'side by side, no overlap');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= 360), true);
   await srv.close();
 
   // 16. sales for the day on the page: sold (delivered), still to deliver, the whole day, and each item

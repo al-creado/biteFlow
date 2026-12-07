@@ -225,11 +225,6 @@ input.invalid,input.invalid:focus{border-color:var(--danger)}
 .dayfield{margin-bottom:12px}
 .dayfield .lbl{margin-bottom:6px}
 .dd-tag{font-style:normal;font-size:11px;font-weight:700;color:var(--muted);margin-left:6px}
-dialog.planner{width:min(1040px,96vw);height:min(92vh,900px);padding:0;overflow:hidden;flex-direction:column}
-dialog.planner[open]{display:flex}
-.pl-bar{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:2px solid var(--line)}
-.pl-bar b{font-size:14px;letter-spacing:.22em;text-transform:uppercase}
-#plFrame{flex:1;width:100%;border:0;background:var(--pink)}
 
 /* stripes behind the whole page, the order columns on one cream panel (like the website) */
 body{background:repeating-linear-gradient(90deg,var(--stripe) 0 36px,var(--pink) 36px 72px);padding-bottom:24px}
@@ -249,11 +244,7 @@ body.dragging-card,body.dragging-card *{user-select:none;cursor:grabbing!importa
 main .col{min-height:320px}
 main .card{user-select:none;-webkit-user-select:none}
 
-.pl-bar{gap:10px}.pl-sp{flex:1}
-.pl-link{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:22px;background:#fff;color:var(--text);font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}
-@media(max-width:520px){.pl-link{padding:0 10px;font-size:13px}.pl-bar b{letter-spacing:.12em}}
-
-/* day bar: the calendar button is just an icon */
+@media(max-width:520px){/* day bar: the calendar button is just an icon */
 #wkJump.picker-btn{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
 #wkJump .pk-text{display:none}
 

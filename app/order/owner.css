@@ -113,10 +113,6 @@ body.owner-page .gate-card{background:var(--cream)}
   body.owner-page main.owner{padding:28px 30px 32px}
 }
 
-/* inside biteFlow's Daily menu window */
-body.embed{background:var(--cream);padding-bottom:12px}
-body.embed .hero,body.embed .toolbar{display:none}
-body.embed main.owner{margin:0;border-radius:0;box-shadow:none;padding:14px 14px 20px;max-width:none}
 
 /* sales for the day */
 .sales{margin-bottom:16px}
@@ -137,4 +133,10 @@ body.embed main.owner{margin:0;border-radius:0;box-shadow:none;padding:14px 14px
 .sales .sumitems .sq{color:var(--muted);font-weight:700}
 .sales .sumitems li.none{color:var(--muted);justify-content:center}
 @media(max-width:520px){.sales .tiles{gap:6px}.sales .tile b{font-size:18px}.sales .tile small{letter-spacing:.06em;font-size:10px}}
-body.embed .sales{margin-top:0}
+
+/* top row: biteFlow (just the arrow on a phone), customer page, sign out */
+@media(max-width:560px){
+  .toolbar{gap:6px}
+  .toolbar > *{font-size:13px;padding-left:8px;padding-right:8px}
+  .toolbar > #toBiteFlow{flex:0 0 52px;padding-left:0;padding-right:0}
+}

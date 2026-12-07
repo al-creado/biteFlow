@@ -89,7 +89,7 @@ Online payment, food photos (items show a striped tile with a bow), a custom dom
 
 When you are signed in, biteFlow uses the same menu as the website:
 
-- **Daily menu** (the button on the day bar) opens the same planner as `order/owner.html`, inside biteFlow. Items you add there are what you pick from when taking an order, and items are shared both ways.
+- **Daily menu** (the button on the day bar) takes you to the owner page itself (`order/owner.html`), where you plan and publish the menus. Items you add there are what you pick from when taking an order in biteFlow, and items are shared both ways. The owner page has a **biteFlow** button (an arrow on a phone) at the top to go back.
 - **New order** is now for a *day*. It starts on the day on the board and you can change it (the board then jumps to that day). The dropdown lists that day's menu first (with that day's prices and "sold out"), then the other items marked "not on menu". A day you haven't planned offers every item at its usual price. The order goes into that day's weekend, and biteFlow switches to that weekend.
 - The first time you sign in after this update, your old weekend menus, Previous menu and anything already on an order are merged into the shared item list, once.
 - Signed-out (local only) use keeps the old weekend menu.

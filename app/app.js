@@ -180,15 +180,10 @@ function renderProducts() {
     <button data-add="${esc(h.id)}">Add</button>
     <button class="icon-btn" data-forget="${esc(h.id)}" title="Remove from previous menu" aria-label="Remove ${esc(h.name)} from previous menu">${ic('x')}</button></li>`).join('');
 }
-const pldlg = $('#pldlg');
 $('#prodBtn').onclick = () => {
-  if (isCloud()) {                                            // signed in: the same planner the website uses, right here
-    const f = $('#plFrame'); if (!f.getAttribute('src')) f.setAttribute('src', 'order/owner.html?embed=1');
-    pldlg.showModal(); return;
-  }
+  if (isCloud()) { window.location.href = 'order/owner.html'; return; }      // signed in: the daily menu is the owner page itself
   renderProducts(); pdlg.showModal(); $('#pName').focus();
 };
-$('#plClose').onclick = () => pldlg.close();
 $('#pClose').onclick = () => pdlg.close();
 const dayPicker = Pickers.createDatePicker({ button: $('#fDay'), label: 'For day', onChange: key => setDlgDay(key) });
 function setDlgDay(key) {
