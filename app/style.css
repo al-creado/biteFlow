@@ -2,7 +2,7 @@
 @font-face{font-family:'Montserrat';font-weight:600;src:url(fonts/montserrat-600.ttf) format('truetype');font-display:swap}
 @font-face{font-family:'Montserrat';font-weight:700;src:url(fonts/montserrat-700.ttf) format('truetype');font-display:swap}
 @font-face{font-family:'Pinyon Script';font-weight:400;src:url(fonts/pinyon-script.ttf) format('truetype');font-display:swap}
-:root{--pink:#FFC2DE;--mauve:#C17A8A;--cream:#FFFDF6;--bow:#FF6EC0;--text:#2b1b22;--muted:#8a6a77;--line:#F3C7DA;--card:#FFF4F9;
+:root{--btn-bg:#FFE3EF;--btn-text:#5a2a3c;--btn-edge:#F3C7DA;--btn-main:#C73B85;--pink:#FFC2DE;--mauve:#C17A8A;--cream:#FFFDF6;--bow:#FF6EC0;--text:#2b1b22;--muted:#8a6a77;--line:#F3C7DA;--card:#FFF4F9;
   --ink:#1A1A1A;--stripe:#C27B8A;--new:#FF6EC0;--ready:#4CAF7A;--done:#B8A0A8;--action:#C73B85;--danger:#B3261E}
 *{box-sizing:border-box}
 body{margin:0;background:var(--pink);color:var(--text);font:400 16px Montserrat,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
@@ -296,16 +296,12 @@ main .card{user-select:none;-webkit-user-select:none}
   .ds-tile b{font-size:20px}.ds-all b{font-size:26px}
 }
 
-/* buttons: the same colours as the website and the owner page (black main buttons, cream buttons with a black outline) */
-:root{--ink:#1A1A1A}
-button{background:var(--cream);color:var(--ink);border:2px solid var(--ink);font-weight:700}
-button:hover{background:#fff;filter:none}
-button.primary{background:var(--ink);border-color:var(--ink);color:var(--cream)}
-button.primary:hover{background:#000}
-button.danger{background:var(--danger);border-color:var(--danger);color:#fff}
-button.link{background:none;border:0;color:var(--muted)}
-button:disabled{opacity:.5;cursor:not-allowed}
-button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .hbtns .lbl{color:inherit;font-size:inherit;font-weight:inherit;letter-spacing:inherit;text-transform:none}
-#wkJump.picker-btn{border-color:var(--ink);background:var(--cream)}
-#wkJump.picker-btn:hover{background:#fff}
+#wkJump.picker-btn{border:1px solid var(--line);background:#FFE3EF;color:#5a2a3c}
+#wkJump.picker-btn:hover{filter:brightness(.96)}
+
+.ds-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.ds-head b{font-size:13px;letter-spacing:.2em;text-transform:uppercase}
+.ds-head button{min-height:44px;font-size:13px}
+.ds-head .lbl-short{display:none}
+@media(max-width:560px){.ds-head .lbl-long{display:none}.ds-head .lbl-short{display:inline}}

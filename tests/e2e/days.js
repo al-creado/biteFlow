@@ -25,6 +25,11 @@ const { pickDate } = require('../helpers/pick.js');
     await p.click('#dlg button[type=submit]');
   };
 
+  // the buttons use the same pink as the website: main buttons deep pink, the rest light pink
+  const bgOf = sel => p.locator(sel).evaluate(e => getComputedStyle(e).backgroundColor);
+  assert.equal(await bgOf('#newBtn'), 'rgb(199, 59, 133)'); assert.equal(await bgOf('#exportBtn'), 'rgb(255, 227, 239)');
+  assert.equal(await bgOf('#wkPrev'), 'rgb(255, 227, 239)');
+
   // 1. starts on today; the arrows and the calendar button go to any other day
   assert.equal(await text('#wkSmall'), 'Today');
   assert.equal(await text('#wkDate'), 'Sat 21 Nov');
@@ -87,6 +92,13 @@ const { pickDate } = require('../helpers/pick.js');
   assert.equal(d.suggestedFilename(), 'amylicious-orders-2026-11-21.csv');
   const csv = fs.readFileSync(await d.path(), 'utf8');
   assert.match(csv, /"Day"/); assert.equal((csv.match(/\r\n/g) || []).length, 1);   // header + Anna only
+
+  // 6b. totals per day: one row per day that has orders, oldest first, plus a grand total; no customers
+  const [dt] = await Promise.all([p.waitForEvent('download'), p.click('#exportTotals')]);
+  assert.equal(dt.suggestedFilename(), 'amylicious-totals-2026-11-21.csv');
+  const tcsv = fs.readFileSync(await dt.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
+  assert.deepEqual(tcsv, ['"Day","Orders","Sold","To deliver","Day total"', '"2026-11-21",1,100,0,100', '"2026-11-22",1,0,100,100', '"Total",2,100,100,200']);
+  assert.ok(!tcsv.join('').includes('Anna') && !tcsv.join('').includes('Bella'));
 
   // 7. survives a reload (and opens on today)
   await p.reload();

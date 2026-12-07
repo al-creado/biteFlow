@@ -91,6 +91,7 @@ const SEED = [
   await p.click('#days .day:nth-child(1)');
   assert.equal(await text(p, '#total'), '₹120');
 
+  assert.equal(await p.locator('#sendBtn').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(199, 59, 133)');   // the same deep pink as biteFlow's main buttons
   // 3. no name or phone is asked for (WhatsApp shows who is writing); an empty cart is refused and nothing is saved
   assert.equal(await p.locator('#fName, #fPhone, #phoneCount, #savedBox').count(), 0);
   assert.equal(await p.locator('#form input:not([type=hidden]), #form textarea').count(), 1);                // only the note is left

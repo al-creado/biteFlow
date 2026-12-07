@@ -39,6 +39,17 @@
   const orderDay = o => (isDayKey(o.forDate) ? o.forDate : dayKeyOf(o.created));
   const orderTotal = o => o.items.reduce((t, i) => t + i.qty * (i.price || 0), 0);
 
+  // The rows of the "totals per day" spreadsheet: one row for each day that has orders, oldest first, and a grand total.
+  function dayTotalsRows(days) {
+    const rows = [['Day', 'Orders', 'Sold', 'To deliver', 'Day total']];
+    const sum = { orders: 0, sold: 0, pending: 0, total: 0 };
+    days.filter(d => d.orders > 0).sort((a, b) => (a.key < b.key ? -1 : 1)).forEach(d => {
+      rows.push([d.key, d.orders, d.sold, d.pending, d.total]);
+      sum.orders += d.orders; sum.sold += d.sold; sum.pending += d.pending; sum.total += d.total;
+    });
+    rows.push(['Total', sum.orders, sum.sold, sum.pending, sum.total]);
+    return rows;
+  }
   // The day's numbers for the board: what is sold (delivered), what is still to deliver (new + ready), and each item's share.
   // Items are grouped by name without caring about capitals; the biggest first.
   function daySummary(orders) {
@@ -166,9 +177,13 @@
     const selWeek = weekOfDay(selected), curWeek = weekOfDay(current);
     const prods = products.map(p => (p.week ? p : { ...p, week: curWeek }));
     const byDay = new Map();
-    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0 }); return byDay.get(k); };
+    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0 }); return byDay.get(k); };
     const withDay = orders.map(o => (o.week ? o : { ...o, week: orderWeek(o) }));
-    withDay.forEach(o => { const d = bump(orderDay(o)); d.orders++; d.total += orderTotal(o); });
+    withDay.forEach(o => {
+      const d = bump(orderDay(o)), t = orderTotal(o);
+      d.orders++; d.total += t;
+      if (o.status === 'delivered') d.sold += t; else d.pending += t;       // sold = delivered; the rest is still to deliver
+    });
     bump(current); bump(selected);
     const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
     let prev = null;
@@ -493,5 +508,5 @@
     };
   }
 
-  return { KEY, PALETTE_SIZE, daySummary, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
+  return { KEY, PALETTE_SIZE, daySummary, dayTotalsRows, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
 });

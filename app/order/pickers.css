@@ -11,7 +11,7 @@
 .pk-pop button{font-family:Montserrat,system-ui,sans-serif;color:var(--ink);cursor:pointer}
 .pk-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .pk-title{font-size:16px}
-.pk-nav{width:44px;height:44px;padding:0;border-radius:50%;border:2px solid var(--ink);background:var(--cream);display:flex;align-items:center;justify-content:center}
+.pk-nav{width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--btn-edge);background:var(--btn-bg);display:flex;align-items:center;justify-content:center}
 .pk-nav .ic{width:20px;height:20px}
 .pk-weekdays,.pk-days{display:grid;grid-template-columns:repeat(7,1fr)}
 .pk-weekdays span{padding:4px 0;text-align:center;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -19,15 +19,15 @@
 .pk-day:hover{background:#FFE3EF}
 .pk-day.out{color:var(--muted);opacity:.55}
 .pk-day.today{box-shadow:inset 0 0 0 2px var(--stripe)}
-.pk-day.sel{background:var(--ink);color:var(--cream);opacity:1}
+.pk-day.sel{background:var(--btn-main);color:#fff;opacity:1}
 .pk-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
-.pk-today,.pk-close{min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid var(--ink);background:var(--cream);font-size:15px;font-weight:700}
-.pk-pop .pk-done{background:var(--ink);color:var(--cream)}
+.pk-today,.pk-close{min-height:44px;padding:8px 18px;border-radius:999px;border:1px solid var(--btn-edge);background:var(--btn-bg);color:var(--btn-text);font-size:15px;font-weight:700}
+.pk-pop .pk-done{background:var(--btn-main);border-color:var(--btn-main);color:#fff}
 .pk-sub{margin:8px 0 6px;font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
 .pk-cols > div:first-child .pk-sub{margin-top:0}
 .pk-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .pk-opt{min-height:44px;padding:0;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:15px;font-weight:600}
 .pk-opt:hover{border-color:var(--stripe)}
-.pk-opt.sel{background:var(--ink);border-color:var(--ink);color:var(--cream)}
+.pk-opt.sel{background:var(--btn-main);border-color:var(--btn-main);color:#fff}
 .pk-ampm{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .pk-preview{font-size:16px;font-weight:700;color:var(--muted)}

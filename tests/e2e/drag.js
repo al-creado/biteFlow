@@ -94,7 +94,7 @@ const { serve } = require('../helpers/serve.js');
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   await touch('touchStart', cd.x + 30, cd.y + 20); await touch('touchMove', cd.x + 30, cd.y + 60); await touch('touchEnd');   // swipe: no hold
   assert.equal(await t.locator('.col[data-status=new] .card').count(), 1);
-  await t.evaluate(() => window.scrollTo(0, 0)); await t.waitForTimeout(100);
+  await t.evaluate(() => document.querySelector('.col[data-status=new] .card').scrollIntoView({ block: 'center' })); await t.waitForTimeout(100);   // the summary panel pushes the board down the phone screen
   const cd2 = await t.locator('.col[data-status=new] .card').boundingBox();
   await touch('touchStart', cd2.x + 30, cd2.y + 20); await t.waitForTimeout(450);
   await touch('touchMove', 200, 700); await touch('touchMove', 200, 760);                    // hold near the bottom: the page scrolls

@@ -108,3 +108,9 @@ biteFlow shows one day at a time. Use the arrows, the list under the date, or th
 - **biteFlow:** a panel under the day bar shows, for the day on the board: **Sold** (delivered orders), **To deliver** (new + ready) and **Day total**, with a **By item** list (quantity and value of each item, biggest first). It updates as you move cards.
 - **Owner page:** the same figures for the day you are planning, in a **Sales this day** card at the top (press **Refresh** to pick up newer orders). Only the signed-in owner can read orders, so this never appears on the customer page.
 - An order counts on the day it is *for*; older orders with no day count on the day they were made.
+
+## Exporting totals
+
+- **Export to Excel** (top right) saves the orders of the day on the board.
+- **Totals per day to Excel** (in the sales panel) saves only the totals: one row per day that has orders (Day, Orders, Sold, To deliver, Day total, oldest first) and a grand total at the bottom. It has no customers and no individual orders. The file opens in Excel (`amylicious-totals-<today>.csv`).
+- Buttons use one pink scheme on biteFlow, the owner page and the customer page: deep pink for the main action, light pink for the rest.

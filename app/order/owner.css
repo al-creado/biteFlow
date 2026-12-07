@@ -3,11 +3,11 @@
 .gate-card{text-align:left}
 .gate-card h2{margin-top:2px}
 .owner{max-width:1040px;margin:18px auto 0;padding:0 16px;display:grid;gap:16px}
-.solid{background:var(--ink);color:var(--cream);border:0;border-radius:999px;min-height:48px;padding:10px 20px;font-weight:700}
-.solid:disabled{background:#8c7580;cursor:not-allowed}
-.ghost{background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:999px;min-height:44px;padding:8px 18px;font-weight:700}
+.solid{background:var(--btn-main);color:#fff;border:0;border-radius:999px;min-height:48px;padding:10px 20px;font-weight:700}
+.solid:disabled{background:#B88A9F;cursor:not-allowed}
+.ghost{background:var(--btn-bg);color:var(--btn-text);border:1px solid var(--btn-edge);border-radius:999px;min-height:44px;padding:8px 18px;font-weight:700}
 .wide{width:100%;margin-top:8px}
-.round{width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:var(--cream);padding:0;display:flex;align-items:center;justify-content:center;flex:none}
+.round{width:44px;height:44px;border-radius:50%;border:1px solid var(--btn-edge);background:var(--btn-bg);color:var(--btn-text);padding:0;display:flex;align-items:center;justify-content:center;flex:none}
 .round svg{width:20px;height:20px}
 .or{text-align:center;color:var(--muted);margin:10px 0 0;font-size:13px}
 
@@ -65,9 +65,9 @@ legend{font-weight:600;font-size:14px;color:var(--muted);padding:0;margin-bottom
 
 /* account row: customer page link and Sign out, always side by side above the day navigation */
 .toolbar{display:flex;justify-content:flex-end;gap:10px;flex-wrap:nowrap}
-.linkbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
+.linkbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--btn-text)}
 .linkbtn svg{width:18px;height:18px;flex:none}
-.linkbtn:hover,.ghost:hover{background:#fff}
+.linkbtn:hover,.ghost:hover{filter:brightness(.96)}
 @media(max-width:560px){
   .toolbar > *{flex:1 1 0;min-width:0;padding-left:10px;padding-right:10px}
 }
@@ -143,9 +143,8 @@ body.owner-page .gate-card{background:var(--cream)}
   .ds-tile b{font-size:20px}.ds-all b{font-size:26px}
 }
 
-/* top row: biteFlow (just the arrow on a phone), customer page, sign out */
+/* top row: biteFlow, customer page, sign out */
 @media(max-width:560px){
   .toolbar{gap:6px}
   .toolbar > *{font-size:13px;padding-left:8px;padding-right:8px}
-  .toolbar > #toBiteFlow{flex:0 0 52px;padding-left:0;padding-right:0}
 }

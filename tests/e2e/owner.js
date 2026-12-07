@@ -332,12 +332,12 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   await tp.locator('[data-h="12"]').click(); await tp.locator('[data-pm="0"]').click(); assert.equal(await p.getAttribute('#cutoff', 'data-value'), '00:45');   // 12 am is midnight
   await tp.locator('[data-pm="1"]').click(); assert.equal(await p.getAttribute('#cutoff', 'data-value'), '12:45');                                           // 12 pm is noon
   assert.equal(await text(p, '#status'), 'Draft · not posted yet');
-  // every button in the pop-ups has readable text (dark on light, or light on dark)
+  // every button in the pop-ups has readable text (dark on light 7:1; white on the deep pink at least 4.5:1)
   const lum = rgb => { const [r, g, bl] = rgb.match(/\d+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
   const contrast = (x, y) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
   for (const sel of ['.pk-done', '.pk-opt.sel', '.pk-opt:not(.sel)']) {
     const [bg, fg] = await tp.locator(sel).first().evaluate(el => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; });
-    assert.ok(contrast(bg, fg) >= 7, sel + ' text is readable: ' + bg + ' / ' + fg + ' = ' + contrast(bg, fg).toFixed(1));
+    assert.ok(contrast(bg, fg) >= (sel === '.pk-opt:not(.sel)' ? 7 : 4.5), sel + ' text is readable (the deep pink buttons use white text, 4.8:1): ' + bg + ' / ' + fg + ' = ' + contrast(bg, fg).toFixed(1));
   }
   await tp.locator('.pk-done').click(); assert.equal(await p.locator('.pk-pop:not([hidden])').count(), 0);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'cutoff');
@@ -483,6 +483,10 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   // 15b. the way back to biteFlow sits in the top row next to the customer page link and Sign out, and fits a phone
   ({ p, srv } = await open({ width: 360 })); await ready(p);
   assert.equal(await p.getAttribute('#toBiteFlow', 'href'), '../index.html');
+  assert.equal(await p.locator('#toBiteFlow svg').count(), 0); assert.equal(await text(p, '#toBiteFlow'), 'biteFlow');     // plain text, no arrow
+  const bg = sel => p.locator(sel).evaluate(e => getComputedStyle(e).backgroundColor);
+  assert.equal(await bg('#publish'), 'rgb(199, 59, 133)');                                       // the same pink buttons as biteFlow
+  assert.equal(await bg('#toBiteFlow'), 'rgb(255, 227, 239)'); assert.equal(await bg('#signOut'), 'rgb(255, 227, 239)');
   const row3 = await Promise.all(['#toBiteFlow', '.toolbar a[target=_blank]', '#signOut'].map(sel => p.locator(sel).boundingBox()));
   assert.ok(row3.every(r => r.height >= 44 && r.x >= 0 && r.x + r.width <= 360), 'the three buttons fit: ' + JSON.stringify(row3));
   assert.ok(row3[0].x + row3[0].width <= row3[1].x && row3[1].x + row3[1].width <= row3[2].x, 'side by side, no overlap');

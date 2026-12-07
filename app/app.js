@@ -509,8 +509,17 @@ document.addEventListener('click', e => {
   if (act === 'edit') return openDlg(o);
   store.setStatus(o.id, FLOW[FLOW.indexOf(o.status) + (act === 'next' ? 1 : -1)]);
 });
-$('#exportBtn').onclick = () => {
+// Excel opens a .csv with a byte-order mark; numbers are written without quotes so Excel treats them as numbers.
+function downloadCsv(rows, filename, numberCols) {
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = '﻿' + rows.map((r, n) => r.map((v, i) => (n > 0 && numberCols.includes(i) && typeof v === 'number') ? v : q(v)).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#exportBtn').onclick = () => {
   const label = { new: 'New', ready: 'Ready', delivered: 'Delivered' };
   const rows = [['Order #', 'Day', 'Status', 'Created', 'Customer', 'Items', 'Total', 'Notes']];
   for (const o of state.orders) {
@@ -518,13 +527,11 @@ $('#exportBtn').onclick = () => {
     const when = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
     rows.push([o.num || '', state.day, label[o.status], when, o.name, o.items.map(i => `${i.qty}x ${i.name}`).join('; '), orderTotal(o), o.notes]);
   }
-  // numbers unquoted so Excel treats Total as a number
-  const csv = '﻿' + rows.map(r => r.map((v, i) => (i === 6 && typeof v === 'number') ? v : q(v)).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `amylicious-orders-${state.day || new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  downloadCsv(rows, `amylicious-orders-${state.day || new Date().toISOString().slice(0, 10)}.csv`, [6]);
+};
+// just the totals: one row per day that has orders, and a grand total (no customers, no individual orders)
+$('#exportTotals').onclick = () => {
+  downloadCsv(Store.dayTotalsRows(state.days), `amylicious-totals-${state.currentDay || new Date().toISOString().slice(0, 10)}.csv`, [1, 2, 3, 4]);
 };
 const memoryStorage = (() => { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; })();
 let storage = memoryStorage;
