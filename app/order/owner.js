@@ -126,16 +126,16 @@
       : '<li class="none">No orders yet</li>';
   }
   $('#salesRefresh').addEventListener('click', loadSales);
-  // All days at once, as counts of orders and items (no money, no customers): every order is read, then added up day by day.
+  // Each item and how many were ordered across all days (names and quantities only): every order is read, then added up.
   $('#salesExport').addEventListener('click', async () => {
     const btn = $('#salesExport'); btn.disabled = true;
     try {
       const snap = await FB.getDocs(FB.collection(db, 'orders'));
       const orders = snap.docs.map(d => d.data()).filter(o => Array.isArray(o.items));
-      const rows = window.Store.dayTotalsRows(window.Store.daysFromOrders(orders));
+      const rows = window.Store.itemTotalsRows(window.Store.itemQuantities(orders));
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([window.Store.csvText(rows, [1, 2, 3, 4])], { type: 'text/csv;charset=utf-8' }));
-      a.download = 'amylicious-totals-' + today() + '.csv';
+      a.href = URL.createObjectURL(new Blob([window.Store.csvText(rows, [1])], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'amylicious-items-' + today() + '.csv';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       $('#salesNote').hidden = true;

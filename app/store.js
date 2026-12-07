@@ -39,17 +39,9 @@
   const orderDay = o => (isDayKey(o.forDate) ? o.forDate : dayKeyOf(o.created));
   const orderTotal = o => o.items.reduce((t, i) => t + i.qty * (i.price || 0), 0);
 
-  // The rows of the "totals per day" spreadsheet: one row for each day that has orders, oldest first, and a grand total.
-  // Counts only (orders and items), no money.
-  function dayTotalsRows(days) {
-    const rows = [['Day', 'Orders', 'Items sold', 'Items to deliver', 'Total items']];
-    const sum = { orders: 0, sold: 0, pending: 0, items: 0 };
-    days.filter(d => d.orders > 0).sort((a, b) => (a.key < b.key ? -1 : 1)).forEach(d => {
-      rows.push([d.key, d.orders, d.soldItems, d.pendingItems, d.items]);
-      sum.orders += d.orders; sum.sold += d.soldItems; sum.pending += d.pendingItems; sum.items += d.items;
-    });
-    rows.push(['Total', sum.orders, sum.sold, sum.pending, sum.items]);
-    return rows;
+  // The rows of the "total items" spreadsheet: each item's name and quantity, and a total. Names and numbers only.
+  function itemTotalsRows(list) {
+    return [['Item', 'Quantity']].concat(list.map(i => [i.name, i.qty]), [['Total', list.reduce((n, i) => n + i.qty, 0)]]);
   }
   // Text of a spreadsheet file Excel opens: a byte-order mark first, text in quotes, the chosen columns as bare numbers.
   function csvText(rows, numberCols) {
@@ -177,19 +169,29 @@
     return { posted: true, options: listed.concat(active.filter(i => !inDay.has(i.id)).map(i => option(i, false))) };
   }
 
-  const itemCount = o => o.items.reduce((n, i) => n + (Number(i.qty) || 0), 0);
-  // Orders, items and money for each day that has orders (delivered = sold, anything else = still to deliver).
+  // Orders and money for each day that has orders (delivered = sold, anything else = still to deliver).
   // An order belongs to the day it is for, or, for older orders with none, the day it was made.
   function daysFromOrders(orders) {
     const byDay = new Map();
     orders.forEach(o => {
       const k = orderDay(o);
-      if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0, items: 0, soldItems: 0, pendingItems: 0 });
-      const d = byDay.get(k), t = orderTotal(o), n = itemCount(o), done = o.status === 'delivered';
-      d.orders++; d.total += t; d.items += n;
-      if (done) { d.sold += t; d.soldItems += n; } else { d.pending += t; d.pendingItems += n; }
+      if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0 });
+      const d = byDay.get(k), t = orderTotal(o);
+      d.orders++; d.total += t;
+      if (o.status === 'delivered') d.sold += t; else d.pending += t;
     });
     return [...byDay.values()];
+  }
+  // How many of each item were ordered, across the orders given (names matched without caring about capitals; the spelling of
+  // the oldest order is kept), the biggest first.
+  function itemQuantities(orders) {
+    const byName = new Map();
+    [...orders].sort((a, b) => (a.created || 0) - (b.created || 0)).forEach(o => (o.items || []).forEach(i => {
+      const key = lc(i.name);
+      if (!byName.has(key)) byName.set(key, { name: i.name, qty: 0 });
+      byName.get(key).qty += Number(i.qty) || 0;
+    }));
+    return [...byName.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
   }
 
   // The one shape both stores hand to the UI. `selected` and `current` are DAY keys. Products without a weekend
@@ -199,7 +201,7 @@
     const prods = products.map(p => (p.week ? p : { ...p, week: curWeek }));
     const withDay = orders.map(o => (o.week ? o : { ...o, week: orderWeek(o) }));
     const byDay = new Map(daysFromOrders(orders).map(d => [d.key, d]));
-    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0, items: 0, soldItems: 0, pendingItems: 0 }); };
+    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0 }); };
     bump(current); bump(selected);
     const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
     let prev = null;
@@ -208,7 +210,7 @@
       day: selected, currentDay: current, week: selWeek, currentWeek: curWeek,
       orders: withDay.filter(o => orderDay(o) === selected),
       products: prods.filter(p => p.week === selWeek),
-      history, days,
+      history, days, itemTotals: itemQuantities(orders),
       prevMenu: prev ? { week: prev, items: prods.filter(p => p.week === prev).map(p => ({ name: p.name, price: p.price, c: p.c })) } : null,
       status
     };
@@ -524,5 +526,5 @@
     };
   }
 
-  return { KEY, PALETTE_SIZE, daySummary, daysFromOrders, dayTotalsRows, csvText, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
+  return { KEY, PALETTE_SIZE, daySummary, daysFromOrders, itemQuantities, itemTotalsRows, csvText, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
 });

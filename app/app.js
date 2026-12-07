@@ -526,9 +526,9 @@ $('#exportBtn').onclick = () => {
   }
   downloadCsv(rows, `amylicious-orders-${state.day || new Date().toISOString().slice(0, 10)}.csv`, [6]);
 };
-// just the totals: one row per day that has orders, and a grand total; counts of orders and items, no money, no customers
+// just each item and how many were ordered across all days: names and quantities, no money, no customers
 $('#exportTotals').onclick = () => {
-  downloadCsv(Store.dayTotalsRows(state.days), `amylicious-totals-${state.currentDay || new Date().toISOString().slice(0, 10)}.csv`, [1, 2, 3, 4]);
+  downloadCsv(Store.itemTotalsRows(state.itemTotals || []), `amylicious-items-${state.currentDay || new Date().toISOString().slice(0, 10)}.csv`, [1]);
 };
 const memoryStorage = (() => { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; })();
 let storage = memoryStorage;

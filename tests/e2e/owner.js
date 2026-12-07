@@ -523,11 +523,12 @@ const FRI = '2026-12-04', SAT = '2026-12-05';
   await p.evaluate(() => { window.__server.data.set('orders/z', { num: 1, status: 'delivered', created: 1, forDate: '2026-12-20', name: 'late', notes: '', items: [{ name: 'Brownie', qty: 1, price: 70 }] }); });
   await p.click('#salesRefresh');                                      // pick up orders that came in since
   await p.waitForFunction(() => document.querySelector('#salesAll').textContent === '₹70');
-  // totals per day for every day (including the late order added just above on the 20th), as counts of orders and items (no money, no customers)
+  // total items over every day (including the late order added just above on the 20th): names and quantities only
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#salesExport')]);
-  assert.equal(dl.suggestedFilename(), 'amylicious-totals-2026-12-03.csv');
+  assert.equal(dl.suggestedFilename(), 'amylicious-items-2026-12-03.csv');
+  assert.match(await text(p, '#salesExport'), /Export total items/);
   const ocsv = fs.readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
-  assert.deepEqual(ocsv, ['"Day","Orders","Items sold","Items to deliver","Total items"', '"2026-12-04",4,12,4,16', '"2026-12-05",1,4,0,4', '"2026-12-20",1,1,0,1', '"Total",6,17,4,21']);
+  assert.deepEqual(ocsv, ['"Item","Quantity"', '"Custard Caramel",14', '"Chicken Croquette",6', '"Brownie",1', '"Total",21']);
   assert.ok(!ocsv.join('').includes('₹'));
   await srv.close();
   // not allowed to read orders (or offline): a quiet message, the rest of the page still works

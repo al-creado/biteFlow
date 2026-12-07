@@ -93,11 +93,12 @@ const { pickDate } = require('../helpers/pick.js');
   const csv = fs.readFileSync(await d.path(), 'utf8');
   assert.match(csv, /"Day"/); assert.equal((csv.match(/\r\n/g) || []).length, 1);   // header + Anna only
 
-  // 6b. totals per day: one row per day that has orders, oldest first, plus a grand total; no customers
+  // 6b. total items: each item's name and how many were ordered on every day; no money, no customers
   const [dt] = await Promise.all([p.waitForEvent('download'), p.click('#exportTotals')]);
-  assert.equal(dt.suggestedFilename(), 'amylicious-totals-2026-11-21.csv');
+  assert.equal(dt.suggestedFilename(), 'amylicious-items-2026-11-21.csv');
+  assert.match(await text('#exportTotals'), /Export total items/);
   const tcsv = fs.readFileSync(await dt.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
-  assert.deepEqual(tcsv, ['"Day","Orders","Items sold","Items to deliver","Total items"', '"2026-11-21",1,1,0,1', '"2026-11-22",1,0,1,1', '"Total",2,1,1,2']);
+  assert.deepEqual(tcsv, ['"Item","Quantity"', '"Chicken Cheese Croquette (3 nos)",2', '"Total",2']);
   assert.ok(!tcsv.join('').includes('Anna') && !tcsv.join('').includes('Bella') && !tcsv.join('').includes('₹') && !/\b100\b/.test(tcsv.join('')));   // no customers, no money
 
   // 7. survives a reload (and opens on today)
