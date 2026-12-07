@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#FFC4DF">
 <link rel="icon" type="image/svg+xml" href="../icon.svg">
 <link rel="stylesheet" href="order.css?v=8">
-<link rel="stylesheet" href="owner.css?v=17">
+<link rel="stylesheet" href="owner.css?v=18">
 <link rel="stylesheet" href="pickers.css?v=3">
 </head>
 <body class="owner-page">
@@ -48,7 +48,7 @@
   <p class="note" id="loadErr" hidden></p>
 
   <section class="card sales" id="sales" aria-label="Sales for this day">
-    <div class="sales-head"><h2>Sales this day</h2><button type="button" class="ghost" id="salesRefresh">Refresh</button></div>
+    <div class="sales-head"><h2>Sales this day</h2><span class="sales-btns"><button type="button" class="ghost" id="salesExport" title="Download how many orders and items each day had, as an Excel file"><span class="lbl-long">Totals per day to Excel</span><span class="lbl-short">Excel</span></button><button type="button" class="ghost" id="salesRefresh">Refresh</button></span></div>
     <div class="ds-tiles">
       <div class="ds-tile ds-all"><small>Day total</small><b id="salesAll">&#8377;0</b><span id="salesAllN">&hellip;</span></div>
       <div class="ds-tile ds-sold"><small>Sold</small><b id="salesSold">&#8377;0</b><span id="salesSoldN">&hellip;</span></div>

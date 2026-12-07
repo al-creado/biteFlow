@@ -97,8 +97,8 @@ const { pickDate } = require('../helpers/pick.js');
   const [dt] = await Promise.all([p.waitForEvent('download'), p.click('#exportTotals')]);
   assert.equal(dt.suggestedFilename(), 'amylicious-totals-2026-11-21.csv');
   const tcsv = fs.readFileSync(await dt.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
-  assert.deepEqual(tcsv, ['"Day","Orders","Sold","To deliver","Day total"', '"2026-11-21",1,100,0,100', '"2026-11-22",1,0,100,100', '"Total",2,100,100,200']);
-  assert.ok(!tcsv.join('').includes('Anna') && !tcsv.join('').includes('Bella'));
+  assert.deepEqual(tcsv, ['"Day","Orders","Items sold","Items to deliver","Total items"', '"2026-11-21",1,1,0,1', '"2026-11-22",1,0,1,1', '"Total",2,1,1,2']);
+  assert.ok(!tcsv.join('').includes('Anna') && !tcsv.join('').includes('Bella') && !tcsv.join('').includes('₹') && !/\b100\b/.test(tcsv.join('')));   // no customers, no money
 
   // 7. survives a reload (and opens on today)
   await p.reload();

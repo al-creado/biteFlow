@@ -112,5 +112,5 @@ biteFlow shows one day at a time. Use the arrows, the list under the date, or th
 ## Exporting totals
 
 - **Export to Excel** (top right) saves the orders of the day on the board.
-- **Totals per day to Excel** (in the sales panel) saves only the totals: one row per day that has orders (Day, Orders, Sold, To deliver, Day total, oldest first) and a grand total at the bottom. It has no customers and no individual orders. The file opens in Excel (`amylicious-totals-<today>.csv`).
+- **Totals per day to Excel** (in the sales panel, in biteFlow and on the owner page) saves only counts: one row per day that has orders (Day, Orders, Items sold, Items to deliver, Total items, oldest first) and a grand total at the bottom. Items sold = items in delivered orders. It has no money, no customers and no individual orders. The file opens in Excel (`amylicious-totals-<today>.csv`).
 - Buttons use one pink scheme on biteFlow, the owner page and the customer page: deep pink for the main action, light pink for the rest.

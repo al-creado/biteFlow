@@ -509,12 +509,9 @@ document.addEventListener('click', e => {
   if (act === 'edit') return openDlg(o);
   store.setStatus(o.id, FLOW[FLOW.indexOf(o.status) + (act === 'next' ? 1 : -1)]);
 });
-// Excel opens a .csv with a byte-order mark; numbers are written without quotes so Excel treats them as numbers.
 function downloadCsv(rows, filename, numberCols) {
-  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const csv = '﻿' + rows.map((r, n) => r.map((v, i) => (n > 0 && numberCols.includes(i) && typeof v === 'number') ? v : q(v)).join(',')).join('\r\n');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.href = URL.createObjectURL(new Blob([Store.csvText(rows, numberCols)], { type: 'text/csv;charset=utf-8' }));
   a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -529,7 +526,7 @@ $('#exportBtn').onclick = () => {
   }
   downloadCsv(rows, `amylicious-orders-${state.day || new Date().toISOString().slice(0, 10)}.csv`, [6]);
 };
-// just the totals: one row per day that has orders, and a grand total (no customers, no individual orders)
+// just the totals: one row per day that has orders, and a grand total; counts of orders and items, no money, no customers
 $('#exportTotals').onclick = () => {
   downloadCsv(Store.dayTotalsRows(state.days), `amylicious-totals-${state.currentDay || new Date().toISOString().slice(0, 10)}.csv`, [1, 2, 3, 4]);
 };

@@ -148,3 +148,8 @@ body.owner-page .gate-card{background:var(--cream)}
   .toolbar{gap:6px}
   .toolbar > *{font-size:13px;padding-left:8px;padding-right:8px}
 }
+
+.sales-btns{display:flex;gap:8px;flex-wrap:nowrap}
+.sales-btns .ghost{min-height:44px;padding:6px 14px;font-size:14px;white-space:nowrap}
+.sales-btns .lbl-short{display:none}
+@media(max-width:560px){.sales-btns .lbl-long{display:none}.sales-btns .lbl-short{display:inline}.sales-btns .ghost{padding:6px 12px}}

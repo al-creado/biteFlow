@@ -700,27 +700,33 @@ test('daySummary of an empty day is all zeros', () => {
   assert.deepEqual(Store.daySummary([]), { orders: 0, total: 0, sold: { orders: 0, total: 0 }, pending: { orders: 0, total: 0 }, items: [] });
 });
 
-// ---------- totals per day (for the Excel export) ----------
-test('the days list carries sold and still-to-deliver amounts for each day', async () => {
+// ---------- totals per day (for the Excel export): counts of items, no money ----------
+const HDR = ['Day', 'Orders', 'Items sold', 'Items to deliver', 'Total items'];
+test('daysFromOrders counts orders and items for each day: delivered items are sold, the rest are still to deliver', () => {
+  const o = (status, forDate, ...qty) => ({ id: Math.random(), status, forDate, created: FIXED, items: qty.map(q => ({ name: 'x', qty: q, price: 10 })) });
+  const days = Store.daysFromOrders([o('delivered', TODAY, 2, 1), o('new', TODAY, 1), o('ready', TOMORROW, 3), { id: 'old', status: 'delivered', created: FIXED, items: [{ name: 'x', qty: 5, price: 1 }] }]);
+  const d = Object.fromEntries(days.map(x => [x.key, x]));
+  assert.deepEqual([d[TODAY].orders, d[TODAY].soldItems, d[TODAY].pendingItems, d[TODAY].items], [3, 8, 1, 9]);   // the old order (no day) counts on the day it was made
+  assert.deepEqual([d[TOMORROW].orders, d[TOMORROW].soldItems, d[TOMORROW].pendingItems, d[TOMORROW].items], [1, 0, 3, 3]);
+  assert.equal(d[TODAY].total, 10 * 4 + 5 * 1);                                                                    // money is still kept for the board
+});
+test('the days list on the board carries the item counts too', async () => {
   const s = mk(); const l = last(); s.subscribe(l.cb);
   const a = await s.addOrder({ name: 'A', items: [item('Croquette', 2, 100)], notes: '' }); await s.setStatus(a.id, 'delivered');
-  await s.addOrder({ name: 'B', items: [item('Sandwich', 1, 75)], notes: '' });
-  await s.addOrder({ name: 'C', items: [item('Sandwich', 2, 75)], notes: '', forDate: TOMORROW });
-  const d = Object.fromEntries(l.get().days.map(x => [x.key, x]));
-  assert.deepEqual([d[TODAY].orders, d[TODAY].total, d[TODAY].sold, d[TODAY].pending], [2, 275, 200, 75]);
-  assert.deepEqual([d[TOMORROW].orders, d[TOMORROW].sold, d[TOMORROW].pending], [1, 0, 150]);
+  await s.addOrder({ name: 'B', items: [item('Sandwich', 3, 75)], notes: '' });
+  const d = l.get().days.find(x => x.key === TODAY);
+  assert.deepEqual([d.orders, d.soldItems, d.pendingItems, d.items], [2, 2, 3, 5]);
 });
-test('dayTotalsRows: one row per day with orders, oldest first, and a grand total', () => {
+test('dayTotalsRows: one row per day with orders, oldest first, counts only, and a grand total', () => {
   const rows = Store.dayTotalsRows([
-    { key: '2026-11-22', orders: 1, total: 150, sold: 0, pending: 150 },
-    { key: '2026-11-20', orders: 0, total: 0, sold: 0, pending: 0 },
-    { key: '2026-11-21', orders: 2, total: 275, sold: 200, pending: 75 }
+    { key: '2026-11-22', orders: 1, soldItems: 0, pendingItems: 3, items: 3, total: 999 },
+    { key: '2026-11-20', orders: 0, soldItems: 0, pendingItems: 0, items: 0, total: 0 },
+    { key: '2026-11-21', orders: 2, soldItems: 8, pendingItems: 1, items: 9, total: 999 }
   ]);
-  assert.deepEqual(rows, [
-    ['Day', 'Orders', 'Sold', 'To deliver', 'Day total'],
-    ['2026-11-21', 2, 200, 75, 275],
-    ['2026-11-22', 1, 0, 150, 150],
-    ['Total', 3, 200, 225, 425]
-  ]);
-  assert.deepEqual(Store.dayTotalsRows([]), [['Day', 'Orders', 'Sold', 'To deliver', 'Day total'], ['Total', 0, 0, 0, 0]]);
+  assert.deepEqual(rows, [HDR, ['2026-11-21', 2, 8, 1, 9], ['2026-11-22', 1, 0, 3, 3], ['Total', 3, 8, 4, 12]]);       // no money anywhere
+  assert.deepEqual(Store.dayTotalsRows([]), [HDR, ['Total', 0, 0, 0, 0]]);
+});
+test('csvText quotes text, leaves chosen number columns bare, starts with the Excel byte-order mark', () => {
+  const csv = Store.csvText([['Day', 'Orders'], ['a "b"', 3]], [1]);
+  assert.equal(csv, '﻿"Day","Orders"\r\n"a ""b""",3');
 });

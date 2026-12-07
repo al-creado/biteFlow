@@ -40,15 +40,21 @@
   const orderTotal = o => o.items.reduce((t, i) => t + i.qty * (i.price || 0), 0);
 
   // The rows of the "totals per day" spreadsheet: one row for each day that has orders, oldest first, and a grand total.
+  // Counts only (orders and items), no money.
   function dayTotalsRows(days) {
-    const rows = [['Day', 'Orders', 'Sold', 'To deliver', 'Day total']];
-    const sum = { orders: 0, sold: 0, pending: 0, total: 0 };
+    const rows = [['Day', 'Orders', 'Items sold', 'Items to deliver', 'Total items']];
+    const sum = { orders: 0, sold: 0, pending: 0, items: 0 };
     days.filter(d => d.orders > 0).sort((a, b) => (a.key < b.key ? -1 : 1)).forEach(d => {
-      rows.push([d.key, d.orders, d.sold, d.pending, d.total]);
-      sum.orders += d.orders; sum.sold += d.sold; sum.pending += d.pending; sum.total += d.total;
+      rows.push([d.key, d.orders, d.soldItems, d.pendingItems, d.items]);
+      sum.orders += d.orders; sum.sold += d.soldItems; sum.pending += d.pendingItems; sum.items += d.items;
     });
-    rows.push(['Total', sum.orders, sum.sold, sum.pending, sum.total]);
+    rows.push(['Total', sum.orders, sum.sold, sum.pending, sum.items]);
     return rows;
+  }
+  // Text of a spreadsheet file Excel opens: a byte-order mark first, text in quotes, the chosen columns as bare numbers.
+  function csvText(rows, numberCols) {
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    return '\uFEFF' + rows.map((r, n) => r.map((v, i) => (n > 0 && numberCols.includes(i) && typeof v === 'number') ? v : q(v)).join(',')).join('\r\n');
   }
   // The day's numbers for the board: what is sold (delivered), what is still to deliver (new + ready), and each item's share.
   // Items are grouped by name without caring about capitals; the biggest first.
@@ -171,19 +177,29 @@
     return { posted: true, options: listed.concat(active.filter(i => !inDay.has(i.id)).map(i => option(i, false))) };
   }
 
+  const itemCount = o => o.items.reduce((n, i) => n + (Number(i.qty) || 0), 0);
+  // Orders, items and money for each day that has orders (delivered = sold, anything else = still to deliver).
+  // An order belongs to the day it is for, or, for older orders with none, the day it was made.
+  function daysFromOrders(orders) {
+    const byDay = new Map();
+    orders.forEach(o => {
+      const k = orderDay(o);
+      if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0, items: 0, soldItems: 0, pendingItems: 0 });
+      const d = byDay.get(k), t = orderTotal(o), n = itemCount(o), done = o.status === 'delivered';
+      d.orders++; d.total += t; d.items += n;
+      if (done) { d.sold += t; d.soldItems += n; } else { d.pending += t; d.pendingItems += n; }
+    });
+    return [...byDay.values()];
+  }
+
   // The one shape both stores hand to the UI. `selected` and `current` are DAY keys. Products without a weekend
   // (saved before weekends) count for the weekend of `current`.
   function buildSnapshot({ orders, products, history, selected, current, status }) {
     const selWeek = weekOfDay(selected), curWeek = weekOfDay(current);
     const prods = products.map(p => (p.week ? p : { ...p, week: curWeek }));
-    const byDay = new Map();
-    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0 }); return byDay.get(k); };
     const withDay = orders.map(o => (o.week ? o : { ...o, week: orderWeek(o) }));
-    withDay.forEach(o => {
-      const d = bump(orderDay(o)), t = orderTotal(o);
-      d.orders++; d.total += t;
-      if (o.status === 'delivered') d.sold += t; else d.pending += t;       // sold = delivered; the rest is still to deliver
-    });
+    const byDay = new Map(daysFromOrders(orders).map(d => [d.key, d]));
+    const bump = k => { if (!byDay.has(k)) byDay.set(k, { key: k, orders: 0, total: 0, sold: 0, pending: 0, items: 0, soldItems: 0, pendingItems: 0 }); };
     bump(current); bump(selected);
     const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
     let prev = null;
@@ -508,5 +524,5 @@
     };
   }
 
-  return { KEY, PALETTE_SIZE, daySummary, dayTotalsRows, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
+  return { KEY, PALETTE_SIZE, daySummary, daysFromOrders, dayTotalsRows, csvText, orderDay, menuFor, itemColours, historyId, weekKeyOf, addWeeks, weekLabel, dayKeyOf, addDays, dayLabel, isDayKey, orderTotal, uid, clone, cleanItems, assignColors, normalizeLegacy, historyFromOrders, createLocalStore, createCloudStore };
 });

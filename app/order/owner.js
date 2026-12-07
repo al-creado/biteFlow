@@ -126,6 +126,24 @@
       : '<li class="none">No orders yet</li>';
   }
   $('#salesRefresh').addEventListener('click', loadSales);
+  // All days at once, as counts of orders and items (no money, no customers): every order is read, then added up day by day.
+  $('#salesExport').addEventListener('click', async () => {
+    const btn = $('#salesExport'); btn.disabled = true;
+    try {
+      const snap = await FB.getDocs(FB.collection(db, 'orders'));
+      const orders = snap.docs.map(d => d.data()).filter(o => Array.isArray(o.items));
+      const rows = window.Store.dayTotalsRows(window.Store.daysFromOrders(orders));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([window.Store.csvText(rows, [1, 2, 3, 4])], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'amylicious-totals-' + today() + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      $('#salesNote').hidden = true;
+    } catch (e) {
+      $('#salesNote').textContent = 'Could not export. Check your connection and try again.'; $('#salesNote').hidden = false;
+    }
+    btn.disabled = false;
+  });
 
   // ---------- the day being planned ----------
   function loadPicks() {
