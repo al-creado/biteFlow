@@ -96,21 +96,14 @@
     return { ok: Object.keys(errors).length === 0, errors };
   }
 
-  // ---------- owner page: planning a day ----------
-  // The poster menu. Stable ids make seeding safe to repeat; the owner can change all of it afterwards.
-  const SEED_ITEMS = [
-    { id: 'seed-chicken-junglee-sandwich', name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 },
-    { id: 'seed-chicken-mayo-sandwich', name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 },
-    { id: 'seed-chicken-masala-salami-sandwich', name: 'Chicken Masala Salami Sandwich', price: 60, everyday: true, active: true, sort: 30 },
-    { id: 'seed-chicken-ham-n-cheese-sandwich', name: 'Chicken Ham n Cheese Sandwich', price: 100, everyday: true, active: true, sort: 40 },
-    { id: 'seed-chicken-croquette', name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 110 },
-    { id: 'seed-meat-loaf-sandwich', name: 'Meat Loaf Sandwich', price: 75, everyday: false, active: true, sort: 120 },
-    { id: 'seed-custard-caramel', name: 'Custard Caramel', price: 50, everyday: false, active: true, sort: 130 }
-  ];
+  // ---------- planning a day's menu (biteFlow's Menu tab): a product is on it, or it is not ----------
   const bySort = (a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || String(a.name).localeCompare(String(b.name));
-  function defaultPicks(items) {
+  // A day nobody has planned yet starts with the products of the last posted menu before it, at their usual prices.
+  function defaultPicks(items, days, key) {
+    const last = Object.keys(days || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < key && days[k].published === true && (days[k].items || []).length).sort().pop();
+    const on = new Set(last ? days[last].items.map(i => i.id) : []);
     const picks = {};
-    items.forEach(i => { if (i.active && i.everyday) picks[i.id] = { price: Number(i.price) || 0, soldOut: false }; });
+    items.forEach(i => { if (i.active !== false && on.has(i.id)) picks[i.id] = { price: Number(i.price) || 0, soldOut: false }; });
     return picks;
   }
   function picksFromDay(day) {
@@ -120,27 +113,29 @@
   }
   function pickerItems(items, day) {
     const inDay = new Set(((day && day.items) || []).map(i => i.id));
-    return items.filter(i => i.active || inDay.has(i.id)).sort(bySort);
+    return items.filter(i => i.active !== false || inDay.has(i.id)).sort(bySort);
   }
   // What gets published: a snapshot of the ticked items, so later price edits never change a published day.
   function buildDay(items, picks, cutoff, now) {
     return {
       published: true, cutoff: cutoff || DEFAULT_CUTOFF, updatedAt: now,
       items: items.filter(i => picks[i.id]).sort(bySort).map(i => ({
-        id: i.id, name: i.name, price: Math.max(0, Number(picks[i.id].price) || 0), kind: i.everyday ? 'everyday' : 'special', soldOut: !!picks[i.id].soldOut
+        id: i.id, name: i.name, price: Math.max(0, Number(picks[i.id].price) || 0), soldOut: !!picks[i.id].soldOut
       }))
     };
   }
   function dayStatus(saved, built) {
     if (!saved || saved.published !== true) return 'draft';
-    const same = JSON.stringify({ cutoff: saved.cutoff, items: saved.items }) === JSON.stringify({ cutoff: built.cutoff, items: built.items });
+    // compared field by field: days published by earlier versions carry an extra mark on each product
+    const plain = d => JSON.stringify([d.cutoff || DEFAULT_CUTOFF, (d.items || []).map(i => [i.id, i.name, Number(i.price) || 0, !!i.soldOut])]);
+    const same = plain(saved) === plain(built);
     return same ? 'live' : 'changed';
   }
   const nextSort = items => items.reduce((m, i) => Math.max(m, Number(i.sort) || 0), 0) + 10;
   const makeItemId = (nowMs, rnd) => { const r = (rnd || Math.random)(); return 'item-' + nowMs + '-' + (typeof r === 'number' ? r.toString(36).slice(2, 8) : String(r)); };
 
   // ---------- best sellers ----------
-  // Customers cannot read orders, so the owner page works the list out and publishes just the names.
+  // Customers cannot read orders, so biteFlow works the list out and publishes just the names.
   const BEST_SELLER_COUNT = 3, BEST_SELLER_MIN_QTY = 5, BEST_SELLER_DAYS = 60;
   const nameKey = n => String(n || '').trim().toLowerCase();
   function bestSellers(orders, nowMs, opts) {
@@ -170,7 +165,7 @@
 
   return {
     BEST_SELLER_COUNT, BEST_SELLER_MIN_QTY, BEST_SELLER_DAYS, nameKey, bestSellers, bestSellerSet, sameNames,
-    SEED_ITEMS, defaultPicks, picksFromDay, pickerItems, buildDay, dayStatus, nextSort, makeItemId,
+    defaultPicks, picksFromDay, pickerItems, buildDay, dayStatus, nextSort, makeItemId,
     WHATSAPP_NUMBER, SHOP_PHONES, DEFAULT_CUTOFF,
     dateKey, addDays, dayTabs, dayLabel, shortDayLabel, formatTime, cutoffLabel, cutoffMs, isOpen, startDay, weekFor,
     normalizePhone, formatPhone, money, cartTotal, cartLines,

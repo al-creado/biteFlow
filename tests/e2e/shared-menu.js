@@ -24,14 +24,14 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
 const CONFIG = "window.FIREBASE_CONFIG = {apiKey:'k', projectId:'p'};";
 const WEEK = '2026-12-06', NEXT = '2026-12-13';
 const SEED = [
-  ['siteItems/e1', { name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 }],
-  ['siteItems/e2', { name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 }],
-  ['siteItems/s1', { name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 110 }],
-  ['siteItems/s2', { name: 'Custard Caramel', price: 50, everyday: false, active: true, sort: 130 }],
-  ['siteItems/old', { name: 'Retired Roll', price: 40, everyday: true, active: false, sort: 5 }],
+  ['siteItems/e1', { name: 'Chicken Junglee Sandwich', price: 60, active: true, sort: 10 }],
+  ['siteItems/e2', { name: 'Chicken Mayo Sandwich', price: 60, active: true, sort: 20 }],
+  ['siteItems/s1', { name: 'Chicken Croquette', price: 20, active: true, sort: 110 }],
+  ['siteItems/s2', { name: 'Custard Caramel', price: 50, active: true, sort: 130 }],
+  ['siteItems/old', { name: 'Retired Roll', price: 40, active: false, sort: 5 }],
   ['siteDays/2026-12-03', { published: true, cutoff: '09:00', updatedAt: 1, items: [
-    { id: 's1', name: 'Chicken Croquette', price: 25, kind: 'special', soldOut: false },
-    { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, kind: 'everyday', soldOut: true }] }],
+    { id: 's1', name: 'Chicken Croquette', price: 25, soldOut: false },
+    { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, soldOut: true }] }],
   ['meta/shared-menu-v1', { done: true }]
 ];
 
@@ -56,18 +56,9 @@ const SEED = [
   const listText = async p => (await p.locator('.dd-list:not([hidden]) li').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
   const doc = (p, k) => p.evaluate(key => window.__server.get(key), k);
 
-  // 1. the menu button goes to the owner page itself (no pop-up), and the old weekend menu pieces are gone
+  // 1. (the Menu tab itself is covered by menu.js)
   let { p, srv } = await open();
   assert.equal(await p.locator('#menuBar').isVisible(), false);
-  assert.match(await text(p, '#prodBtn'), /Daily menu/);
-  assert.equal(await p.locator('#pldlg, #plFrame').count(), 0);                               // no planner window any more
-  await Promise.all([p.waitForURL(/\/order\/owner\.html$/), p.click('#prodBtn')]);
-  assert.equal(await p.locator('#pdlg[open]').count(), 0);
-  await p.waitForSelector('#loginForm, #app, #gate');                                          // it is the owner page
-  assert.equal(await p.locator('#toBiteFlow').count(), 1);                                      // and it leads back
-  assert.equal(await p.getAttribute('#toBiteFlow', 'href'), '../index.html');
-  await srv.close();
-  ({ p, srv } = await open());
 
   // 2. a new order is for a day (today by default); that day's menu comes first, the rest is marked "not on menu"
   await p.click('#newBtn');
@@ -120,7 +111,7 @@ const SEED = [
   await p.click('#cancelBtn');
 
   // 6. an item added in the planner (here: straight into the shared list) is available in biteFlow at once
-  await p.evaluate(() => { window.__server.data.set('siteItems/new1', { name: 'Added In Planner', price: 99, everyday: false, active: true, sort: 500 }); window.__server.notify(); });
+  await p.evaluate(() => { window.__server.data.set('siteItems/new1', { name: 'Added In Planner', price: 99, active: true, sort: 500 }); window.__server.notify(); });
   await p.click('#wkPrev');
   await p.click('#newBtn'); await p.click('#lines .line .dd-btn');
   assert.ok((await listText(p)).some(t => /Added In Planner/.test(t) && /₹99/.test(t)));

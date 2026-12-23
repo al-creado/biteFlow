@@ -3,7 +3,7 @@
 
    Orders belong to a DAY ('YYYY-MM-DD'): the day they are for (`forDate`, or the day they were created for older orders).
    Each day has its own order numbers; the board always shows ONE selected day. The local (device only) menu is still kept
-   per weekend (the Sunday ending the week the selected day is in); signed in, the menu is the shared daily menu. */
+   per weekend (the Sunday ending the week the selected day is in); signed in, the menu is the shared one the website uses (siteItems and siteDays). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Store = factory();
@@ -163,7 +163,7 @@
     if (!day || day.published !== true) return { posted: false, options: active.map(i => option(i, true)) };
     const listed = (day.items || []).map(d => {
       const it = byId.get(d.id) || { id: d.id, name: d.name, sort: 1e9 };
-      return { sort: it.sort, name: d.name, opt: { id: d.id, name: d.name, price: Number(d.price) || 0, c: c[d.id], onMenu: true, soldOut: !!d.soldOut, kind: d.kind } };
+      return { sort: it.sort, name: d.name, opt: { id: d.id, name: d.name, price: Number(d.price) || 0, c: c[d.id], onMenu: true, soldOut: !!d.soldOut } };
     }).sort(bySortName).map(x => x.opt);
     const inDay = new Set(listed.map(o => o.id));
     return { posted: true, options: listed.concat(active.filter(i => !inDay.has(i.id)).map(i => option(i, false))) };
@@ -376,7 +376,7 @@
       snap.docs.forEach(d => map.set(d.id, { id: d.id, ...d.data() }));
     }
 
-    // Once per shop: whatever was on biteFlow's own weekend menus and previous menu joins the shared item list (as specials,
+    // Once per shop: whatever was on biteFlow's own weekend menus and previous menu joins the shared item list (at the end,
     // never replacing an item that is already there). A marker document stops it from running again.
     function mergeIntoSharedMenu() {
       if (sharedMerged || mergeStarted) return;
@@ -388,13 +388,13 @@
         const key = lc(c.name || '');
         if (!key.trim() || have.has(key)) return;
         have.add(key); sort += 10;
-        quiet(fb.setDoc(fb.doc(db, 'siteItems', 'bf-' + encodeURIComponent(key)), { name: String(c.name).trim(), price: Number(c.price) || 0, everyday: false, active: true, sort }));
+        quiet(fb.setDoc(fb.doc(db, 'siteItems', 'bf-' + encodeURIComponent(key)), { name: String(c.name).trim(), price: Number(c.price) || 0, active: true, sort }));
       });
       // items that only survive inside past orders (a product removed long ago) come too, with their newest price
       historyFromOrders([...orders.values()], [...have].map(name => ({ name }))).forEach(c => {
         const key = lc(c.name); if (have.has(key)) return;
         have.add(key); sort += 10;
-        quiet(fb.setDoc(fb.doc(db, 'siteItems', 'bf-' + encodeURIComponent(key)), { name: String(c.name).trim(), price: Number(c.price) || 0, everyday: false, active: true, sort }));
+        quiet(fb.setDoc(fb.doc(db, 'siteItems', 'bf-' + encodeURIComponent(key)), { name: String(c.name).trim(), price: Number(c.price) || 0, active: true, sort }));
       });
       quiet(fb.setDoc(fb.doc(db, 'meta', 'shared-menu-v1'), { done: true, at: clock() }));
     }
@@ -474,7 +474,14 @@
           quiet(batch.commit());
         }
       },
-      // The product list is the shared item list; it is planned in the menu planner, not changed from here.
+      // The Menu tab: the shared products and each day's posted menu. These resolve once the server has them, so the tab can
+      // say when it is really live (the write itself is applied here at once, and is kept and sent later when offline).
+      saveItem(id, data) { return fb.setDoc(fb.doc(db, 'siteItems', id), data); },
+      patchItem(id, patch) { return fb.updateDoc(fb.doc(db, 'siteItems', id), patch); },
+      saveMenuDay(key, data) { return fb.setDoc(fb.doc(db, 'siteDays', key), data); },
+      patchMenuDay(key, patch) { return fb.updateDoc(fb.doc(db, 'siteDays', key), patch); },
+      allOrders() { return [...orders.values()]; },                       // every day's orders, for the best sellers
+      // The weekend product list below belongs to the local (device only) store.
       async upsertProduct() { return null; },
       async setProductPrice() {},
       async removeProduct() {},
@@ -494,7 +501,7 @@
           sort += 10; createdProducts++;
           const id = 'bf-' + encodeURIComponent(key);
           byName.set(key, { id, name: lp.name, price: lp.price || 0 });
-          quiet(fb.setDoc(fb.doc(db, 'siteItems', id), { name: String(lp.name).trim(), price: Number(lp.price) || 0, everyday: false, active: true, sort }));
+          quiet(fb.setDoc(fb.doc(db, 'siteItems', id), { name: String(lp.name).trim(), price: Number(lp.price) || 0, active: true, sort }));
         }
         // orders: go to the day they were made; stable ids make a repeat import (or the same data from another device) a no-op
         const importId = o => 'legacy-' + String(o.id).replace(/[^A-Za-z0-9_-]/g, '_') + '-' + o.created;

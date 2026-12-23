@@ -141,62 +141,55 @@ test('cart lines come from the menu and the chosen quantities, skipping sold-out
   assert.deepEqual(Core.cartLines(menu, { c: 3 }), [{ id: 'c', name: 'Chicken Croquette', price: 20, qty: 3 }]);
 });
 
-// ---------- owner page: planning a day ----------
+// ---------- planning a day's menu: a product is on it, or it is not ----------
 const ITEMS = [
-  { id: 'sp1', name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 110 },
-  { id: 'ev2', name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 },
-  { id: 'ev1', name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 },
-  { id: 'old', name: 'Retired Roll', price: 40, everyday: true, active: false, sort: 5 },
-  { id: 'sp2', name: 'Custard Caramel', price: 50, everyday: false, active: true, sort: 130 }
+  { id: 'cr', name: 'Chicken Croquette', price: 20, active: true, sort: 110 },
+  { id: 'ma', name: 'Chicken Mayo Sandwich', price: 60, active: true, sort: 20 },
+  { id: 'ju', name: 'Chicken Junglee Sandwich', price: 60, active: true, sort: 10 },
+  { id: 'old', name: 'Retired Roll', price: 40, active: false, sort: 5 },
+  { id: 'cu', name: 'Custard Caramel', price: 50, active: true, sort: 130 }
 ];
+const line = (id, over = {}) => ({ id, name: ITEMS.find(i => i.id === id).name, price: ITEMS.find(i => i.id === id).price, soldOut: false, ...over });
 
-test('seed items are the poster menu: four every-day items and three specials', () => {
-  assert.equal(Core.SEED_ITEMS.length, 7);
-  assert.deepEqual(Core.SEED_ITEMS.filter(i => i.everyday).map(i => [i.name, i.price]), [
-    ['Chicken Junglee Sandwich', 60], ['Chicken Mayo Sandwich', 60], ['Chicken Masala Salami Sandwich', 60], ['Chicken Ham n Cheese Sandwich', 100]]);
-  assert.deepEqual(Core.SEED_ITEMS.filter(i => !i.everyday).map(i => [i.name, i.price]), [['Chicken Croquette', 20], ['Meat Loaf Sandwich', 75], ['Custard Caramel', 50]]);
-  assert.ok(Core.SEED_ITEMS.every(i => i.active === true && /^seed-[a-z0-9-]+$/.test(i.id)));
-  assert.equal(new Set(Core.SEED_ITEMS.map(i => i.id)).size, 7);
+test('a new day starts with the products of the last posted menu before it, at their usual prices', () => {
+  const days = {
+    '2026-12-01': { published: true, items: [line('cu')] },
+    '2026-12-02': { published: true, items: [line('ju', { price: 99, soldOut: true }), line('old')] },
+    '2026-12-03': { published: false, items: [line('cr')] },                     // never posted: not used
+    '2026-12-09': { published: true, items: [line('ma')] },                      // later: not used
+    'best-sellers': { published: true, names: ['x'] }                            // not a day at all
+  };
+  assert.deepEqual(Core.defaultPicks(ITEMS, days, '2026-12-04'), { ju: { price: 60, soldOut: false } });   // usual price, not sold out, removed products left out
+  assert.deepEqual(Core.defaultPicks(ITEMS, days, '2026-12-01'), {});             // nothing before it: nothing ticked
+  assert.deepEqual(Core.defaultPicks(ITEMS, {}, '2026-12-04'), {});
 });
 
-test('a new day starts with every active every-day item ticked and no specials', () => {
-  const p = Core.defaultPicks(ITEMS);
-  assert.deepEqual(Object.keys(p).sort(), ['ev1', 'ev2']);
-  assert.deepEqual(p.ev1, { price: 60, soldOut: false });
+test('the picks of a published day are exactly the products it lists, with that day\'s prices', () => {
+  const day = { published: true, cutoff: '09:00', items: [line('cr', { price: 25, soldOut: true }), line('ju', { price: 65 })] };
+  assert.deepEqual(Core.picksFromDay(day), { cr: { price: 25, soldOut: true }, ju: { price: 65, soldOut: false } });
 });
 
-test('the picks of a published day are exactly the items it lists, with that day\'s prices', () => {
-  const day = { published: true, cutoff: '09:00', items: [
-    { id: 'sp1', name: 'Chicken Croquette', price: 25, kind: 'special', soldOut: true },
-    { id: 'ev1', name: 'Chicken Junglee Sandwich', price: 65, kind: 'everyday', soldOut: false }] };
-  assert.deepEqual(Core.picksFromDay(day), { sp1: { price: 25, soldOut: true }, ev1: { price: 65, soldOut: false } });
+test('the picker lists active products, plus removed ones the day already contains, in display order', () => {
+  assert.deepEqual(Core.pickerItems(ITEMS, null).map(i => i.id), ['ju', 'ma', 'cr', 'cu']);
+  assert.deepEqual(Core.pickerItems(ITEMS, { items: [line('old')] }).map(i => i.id), ['old', 'ju', 'ma', 'cr', 'cu']);
 });
 
-test('the picker lists active items, plus hidden items the day already contains, in display order', () => {
-  assert.deepEqual(Core.pickerItems(ITEMS, null).map(i => i.id), ['ev1', 'ev2', 'sp1', 'sp2']);
-  const day = { items: [{ id: 'old', name: 'Retired Roll', price: 40, kind: 'everyday', soldOut: false }] };
-  assert.deepEqual(Core.pickerItems(ITEMS, day).map(i => i.id), ['old', 'ev1', 'ev2', 'sp1', 'sp2']);
+test('publishing builds a snapshot of the ticked products only, in display order, with no kinds', () => {
+  const picks = { cr: { price: 25, soldOut: true }, ma: { price: 60, soldOut: false }, ju: { price: 55, soldOut: false } };
+  assert.deepEqual(Core.buildDay(ITEMS, picks, '09:00', 1764740000000), { published: true, cutoff: '09:00', updatedAt: 1764740000000,
+    items: [line('ju', { price: 55 }), line('ma'), line('cr', { price: 25, soldOut: true })] });
+  assert.deepEqual(Core.buildDay(ITEMS, { ju: { price: '55.5', soldOut: 1 } }, '14:30', 1).items, [line('ju', { price: 55.5, soldOut: true })]);
 });
 
-test('publishing builds a snapshot of the ticked items only, in display order', () => {
-  const picks = { sp1: { price: 25, soldOut: true }, ev2: { price: 60, soldOut: false }, ev1: { price: 55, soldOut: false } };
-  const out = Core.buildDay(ITEMS, picks, '09:00', 1764740000000);
-  assert.deepEqual(out, { published: true, cutoff: '09:00', updatedAt: 1764740000000, items: [
-    { id: 'ev1', name: 'Chicken Junglee Sandwich', price: 55, kind: 'everyday', soldOut: false },
-    { id: 'ev2', name: 'Chicken Mayo Sandwich', price: 60, kind: 'everyday', soldOut: false },
-    { id: 'sp1', name: 'Chicken Croquette', price: 25, kind: 'special', soldOut: true }] });
-  assert.deepEqual(Core.buildDay(ITEMS, { ev1: { price: '55.5', soldOut: 1 } }, '14:30', 1).items, [
-    { id: 'ev1', name: 'Chicken Junglee Sandwich', price: 55.5, kind: 'everyday', soldOut: true }]);
-});
-
-test('the status chip tells draft, live and changed apart', () => {
-  const picks = { ev1: { price: 60, soldOut: false } };
+test('the status tells draft, live and changed apart', () => {
+  const picks = { ju: { price: 60, soldOut: false } };
   const built = Core.buildDay(ITEMS, picks, '09:00', 5);
   assert.equal(Core.dayStatus(null, built), 'draft');
   assert.equal(Core.dayStatus({ ...built, published: false }, built), 'draft');
   assert.equal(Core.dayStatus({ ...built, updatedAt: 1 }, built), 'live');                // the time stamp is not a change
-  assert.equal(Core.dayStatus(built, Core.buildDay(ITEMS, { ev1: { price: 70, soldOut: false } }, '09:00', 5)), 'changed');
-  assert.equal(Core.dayStatus(built, Core.buildDay(ITEMS, { ev1: { price: 60, soldOut: true } }, '09:00', 5)), 'changed');
+  assert.equal(Core.dayStatus({ ...built, items: built.items.map(i => ({ kind: 'everyday', ...i })) }, built), 'live');   // nor is the old special / every-day mark
+  assert.equal(Core.dayStatus(built, Core.buildDay(ITEMS, { ju: { price: 70, soldOut: false } }, '09:00', 5)), 'changed');
+  assert.equal(Core.dayStatus(built, Core.buildDay(ITEMS, { ju: { price: 60, soldOut: true } }, '09:00', 5)), 'changed');
   assert.equal(Core.dayStatus(built, Core.buildDay(ITEMS, picks, '10:00', 5)), 'changed');
   assert.equal(Core.dayStatus(built, Core.buildDay(ITEMS, {}, '09:00', 5)), 'changed');
 });

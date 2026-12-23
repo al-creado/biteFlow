@@ -15,9 +15,8 @@
   const state = {
     keys: [], dayKey: '',
     days: {},            // date key -> { published, cutoff, items } or null when nothing is posted
-    everyday: null,      // every-day items from the owner's list, used when a day is not posted
-    everydayFailed: false,
-    best: new Set(),     // names of the best sellers (the owner page publishes them)
+    failed: new Set(),   // days that could not be loaded (no connection), as opposed to not posted
+    best: new Set(),     // names of the best sellers (biteFlow publishes them)
     cart: {},            // date key -> { itemId: qty }
     loaded: false, sending: false, waLink: ''
   };
@@ -28,7 +27,10 @@
     try {
       const snap = await FB.getDoc(FB.doc(db, 'siteDays', key));
       return snap.exists() ? snap.data() : null;
-    } catch (e) { return null; }                 // denied and missing both mean "not posted yet"
+    } catch (e) {                                // the database refuses days that are not posted; anything else is a real problem
+      if (!e || e.code !== 'permission-denied') state.failed.add(key);
+      return null;
+    }
   }
   async function loadBest() {
     try {
@@ -37,31 +39,15 @@
       return d && d.published === true && Array.isArray(d.names) ? Core.bestSellerSet(d.names.slice(0, 10)) : new Set();
     } catch (e) { return new Set(); }              // no list yet, or not readable: simply no tags
   }
-  async function loadEveryday() {
-    try {
-      const snap = await FB.getDocs(FB.query(FB.collection(db, 'siteItems'), FB.where('everyday', '==', true), FB.where('active', '==', true)));
-      const items = [];
-      snap.docs.forEach(d => { const v = d.data(); items.push({ id: d.id, name: v.name, price: Number(v.price) || 0, kind: 'everyday', soldOut: false, sort: Number(v.sort) || 0 }); });
-      items.sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
-      return items;
-    } catch (e) { state.everydayFailed = true; return []; }
-  }
-
   // ---------- what a day offers ----------
   const dayDoc = key => state.days[key];
   const isPosted = key => !!(dayDoc(key) && dayDoc(key).published === true);
   const cutoffOf = key => (dayDoc(key) && dayDoc(key).cutoff) || Core.DEFAULT_CUTOFF;
-  function menuOf(key) {
-    if (isPosted(key)) {
-      const items = (dayDoc(key).items || []).map(i => ({ id: i.id, name: i.name, price: Number(i.price) || 0, kind: i.kind === 'special' ? 'special' : 'everyday', soldOut: !!i.soldOut }));
-      return { specials: items.filter(i => i.kind === 'special'), everyday: items.filter(i => i.kind === 'everyday') };
-    }
-    return { specials: [], everyday: state.everyday || [] };
-  }
-  const allItems = key => { const m = menuOf(key); return m.specials.concat(m.everyday); };
+  // what can be ordered that day: the products on its posted menu, or nothing until one is posted
+  const menuOf = key => (isPosted(key) ? (dayDoc(key).items || []).map(i => ({ id: i.id, name: i.name, price: Number(i.price) || 0, soldOut: !!i.soldOut })) : []);
   const isOpenNow = key => Core.isOpen(key, cutoffOf(key), Date.now());
   const cartOf = key => (state.cart[key] = state.cart[key] || {});
-  const linesOf = key => Core.cartLines(allItems(key), cartOf(key));
+  const linesOf = key => Core.cartLines(menuOf(key), cartOf(key));
 
   // ---------- drawing ----------
   function renderDays() {
@@ -89,19 +75,15 @@
     const cut = $('#cutoff');
     cut.textContent = open ? Core.cutoffLabel(key, cutoffOf(key)) : (key === today ? 'Orders for today are closed (they closed at ' + Core.formatTime(cutoffOf(key)) + '). Try another day.' : 'Orders for this day are closed.');
     cut.classList.toggle('closed', !open);
-    cut.hidden = !state.loaded;
-    $('#specialsWrap').hidden = !state.loaded;
-    $('#specialsTitle').textContent = key === today ? "Today's Specials" : 'Specials for ' + Core.shortDayLabel(key);
-    $('#notPosted').hidden = isPosted(key);
-    $('#specialList').innerHTML = m.specials.map(i => itemRow(i, key, open)).join('');
-    $('#everydayWrap').hidden = !state.loaded || !m.everyday.length;
-    $('#everydayList').innerHTML = m.everyday.map(i => itemRow(i, key, open)).join('');
-    const empty = state.loaded && !m.specials.length && !m.everyday.length;
+    cut.hidden = !state.loaded || (open && !m.length);          // no "order by" for a day with nothing to order
+    $('#menuWrap').hidden = !state.loaded || !m.length;
+    $('#menuTitle').textContent = key === today ? "Today's Menu" : 'Menu for ' + Core.shortDayLabel(key);
+    $('#itemList').innerHTML = m.map(i => itemRow(i, key, open)).join('');
     const problem = $('#problem');
-    problem.hidden = !empty;
-    if (empty) problem.textContent = state.everydayFailed
+    problem.hidden = !state.loaded || m.length > 0;
+    problem.textContent = state.failed.has(key)
       ? "We couldn't load the menu. Please check your connection, or message us on WhatsApp."
-      : 'The menu for this day is not posted yet. Message us on WhatsApp to ask what is cooking.';
+      : 'The menu for ' + (key === today ? 'today' : Core.dayLabel(key)) + ' is not posted yet. Check back soon, or message us on WhatsApp.';
   }
   function renderOrder() {
     const key = state.dayKey, lines = linesOf(key), total = Core.cartTotal(lines);
@@ -118,7 +100,7 @@
 
   // ---------- actions ----------
   function setQty(id, delta) {
-    const c = cartOf(state.dayKey), item = allItems(state.dayKey).find(i => i.id === id);
+    const c = cartOf(state.dayKey), item = menuOf(state.dayKey).find(i => i.id === id);
     if (!item || item.soldOut || !isOpenNow(state.dayKey)) return;
     const next = Math.max(0, Math.min(MAX_QTY, (c[id] || 0) + delta));
     if (next) c[id] = next; else delete c[id];
@@ -208,11 +190,11 @@
       const [docs, best] = await Promise.all([Promise.all(state.keys.map(loadDay)), loadBest()]);
       state.keys.forEach((k, i) => { state.days[k] = docs[i]; });
       state.best = best;
-      if (state.keys.some(k => !isPosted(k))) state.everyday = await loadEveryday();
     } else {
-      state.everydayFailed = true; state.everyday = [];
+      state.keys.forEach(k => state.failed.add(k));
     }
-    state.dayKey = Core.startDay(state.keys, cutoffOf, Date.now());
+    // open on the first day that can be ordered; with nothing posted, on the first day still open
+    state.dayKey = state.keys.find(k => menuOf(k).length && isOpenNow(k)) || Core.startDay(state.keys, cutoffOf, Date.now());
     state.loaded = true;
     renderAll();
     setInterval(() => { if (!state.sending) { renderMenu(); renderOrder(); } }, 30000);   // the cut-off can pass while the page is open

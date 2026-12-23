@@ -7,7 +7,7 @@ Everything below is done once in https://console.firebase.google.com (project `b
 Build > Authentication > Sign-in method: switch on **Email/Password** (first toggle only). Google sign-in is not used.
 
 ## 2. Your account
-- Authentication > Users > **Add user**: your email and a password. This is the login for the website, the owner page and the Windows and Mac apps.
+- Authentication > Users > **Add user**: your email and a password. This is the login for biteFlow on the web and the Windows and Mac apps.
 - Authentication > Settings > User actions: untick **Enable create (sign-up)** and save.
 - Authentication > Settings > Authorized domains: **Add domain** `al-creado.github.io`.
 
@@ -50,7 +50,7 @@ asked once whether to upload them; choose **Upload**. Your old copy stays on the
 - An order added while a device is offline shows a provisional number straight away. When the device is
   back online each such order is given its final number from the shared counter, so numbers never clash;
   an order's number can therefore change once, right after reconnecting.
-- If the live connection stops (for example the free daily quota is used up), the pill shows **Sync problem**
+- If the live connection stops (for example the free plan's quota is used up), the pill shows **Sync problem**
   and the app retries a few times; closing and reopening the app also retries.
 - The Firebase code the app uses is bundled in `app/vendor/firebase.js`. To rebuild it:
   `npm run build:vendor`.

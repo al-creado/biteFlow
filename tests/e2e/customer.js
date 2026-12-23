@@ -27,15 +27,16 @@ const STUB = `(function(){ const module={exports:{}}; ${fake}
 const CONFIG = "window.FIREBASE_CONFIG = {apiKey:'k', projectId:'p'};";
 
 const THU = '2026-12-03', FRI = '2026-12-04';
+const MAYO = '#itemList .item:nth-child(3)';
 const SEED = [
   ['siteDays/' + THU, { published: true, cutoff: '09:00', updatedAt: 1, items: [
-    { id: 's1', name: 'Chicken Croquette', price: 20, kind: 'special', soldOut: false },
-    { id: 's2', name: 'Custard Caramel', price: 50, kind: 'special', soldOut: true },
-    { id: 'e1', name: 'Chicken Mayo Sandwich', price: 60, kind: 'everyday', soldOut: false }] }],
-  ['siteItems/e1', { name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 }],
-  ['siteItems/e2', { name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 }],
-  ['siteItems/e3', { name: 'Hidden Old Item', price: 99, everyday: true, active: false, sort: 5 }],
-  ['siteItems/s1', { name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 30 }]
+    { id: 's1', name: 'Chicken Croquette', price: 20, soldOut: false },
+    { id: 's2', name: 'Custard Caramel', price: 50, soldOut: true },
+    { id: 'e1', name: 'Chicken Mayo Sandwich', price: 60, soldOut: false }] }],
+  ['siteItems/e1', { name: 'Chicken Mayo Sandwich', price: 60, active: true, sort: 20 }],
+  ['siteItems/e2', { name: 'Chicken Junglee Sandwich', price: 60, active: true, sort: 10 }],
+  ['siteItems/e3', { name: 'Hidden Old Item', price: 99, active: false, sort: 5 }],
+  ['siteItems/s1', { name: 'Chicken Croquette', price: 20, active: true, sort: 30 }]
 ];
 
 (async () => {
@@ -53,41 +54,41 @@ const SEED = [
     await p.addInitScript(([s, m, d]) => { window.__seed = s; window.__mode = m; window.__denyPath = d; }, [seed, mode, denyPath]);
     await p.clock.setFixedTime(time);
     await p.goto(srv.url + 'order/');
-    await p.waitForSelector('#everydayWrap:not([hidden]), #problem:not([hidden])');
+    await p.waitForSelector('#menuWrap:not([hidden]), #problem:not([hidden])');
     return { p, srv, ctx, wa, saved };
   };
   const text = (p, s) => p.textContent(s);
   const until = async (fn, ms = 10000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out waiting'); await new Promise(r => setTimeout(r, 25)); } };
   const fillOrder = async (p, note = '', name = 'Priya') => { await p.fill('#fName', name); await p.fill('#fNote', note); };
 
-  // 1. a posted day: tabs, banner, specials, every day, sold out, cart
+  // 1. a posted day: tabs, cut-off, one list of products, sold out, cart
   let { p, srv, wa, saved } = await open();
+  assert.equal(await p.title(), 'Amylicious Menu');
+  assert.ok(!/daily|special|every ?day/i.test(await p.locator('body').innerText()), 'no daily / special / every day anywhere');
   assert.equal(await p.locator('#days .day').count(), 7);
   assert.equal(await p.locator('#days .day').first().getAttribute('aria-pressed'), 'true');
   assert.equal(await text(p, '#days .day small'), 'Today');
   assert.equal(await text(p, '#days .day b'), '3 Dec');
   assert.equal(await text(p, '#cutoff'), 'Order by 9:00 am, Thursday 3 Dec');
-  assert.equal(await text(p, '#specialsTitle'), "Today's Specials");
-  assert.equal(await p.locator('#specialList .item').count(), 2);
-  assert.equal(await p.locator('#everydayList .item').count(), 1);
-  assert.match(await text(p, '#specialList .item:nth-child(2)'), /Sold out/);
-  assert.equal(await p.locator('#specialList .item:nth-child(2) [data-add]').count(), 0);
-  await p.click('#everydayList [data-add]'); await p.click('#everydayList [data-inc]');
-  assert.equal(await text(p, '#everydayList .qty'), '2');
+  assert.equal(await text(p, '#menuTitle'), "Today's Menu");
+  assert.equal(await p.locator('.items').count(), 1);
+  assert.deepEqual(await p.locator('#itemList .nm').allTextContents(), ['Chicken Croquette', 'Custard Caramel', 'Chicken Mayo Sandwich']);   // exactly the posted products
+  assert.match(await text(p, '#itemList .item:nth-child(2)'), /Sold out/);
+  assert.equal(await p.locator('#itemList .item:nth-child(2) [data-add]').count(), 0);
+  await p.click(MAYO + ' [data-add]'); await p.click(MAYO + ' [data-inc]');
+  assert.equal(await text(p, MAYO + ' .qty'), '2');
   assert.match(await text(p, '#lines'), /2 ×\s*Chicken Mayo Sandwich\s*₹120/);
   assert.equal(await text(p, '#total'), '₹120');
-  await p.click('#everydayList [data-dec]'); await p.click('#everydayList [data-dec]');
+  await p.click(MAYO + ' [data-dec]'); await p.click(MAYO + ' [data-dec]');
   assert.equal(await p.locator('#lines li').count(), 0);                 // back to an empty order
-  await p.click('#everydayList [data-add]'); await p.click('#everydayList [data-inc]');
+  await p.click(MAYO + ' [data-add]'); await p.click(MAYO + ' [data-inc]');
 
-  // 2. a day with nothing posted: specials say so, the owner's every-day items can still be ordered, carts are per day
+  // 2. a day with nothing posted has no products: it says so, and there is nothing to order; carts are per day
   await p.click('#days .day:nth-child(2)');
-  assert.equal(await text(p, '#specialsTitle'), 'Specials for Fri 4 Dec');
-  assert.equal(await p.locator('#notPosted').isVisible(), true);
-  assert.equal(await p.locator('#specialList .item').count(), 0);
-  assert.deepEqual(await p.locator('#everydayList .nm').allTextContents(), ['Chicken Junglee Sandwich', 'Chicken Mayo Sandwich']);   // sorted, hidden item left out
+  assert.equal(await text(p, '#problem'), 'The menu for Friday, 4 Dec is not posted yet. Check back soon, or message us on WhatsApp.');
+  assert.equal(await p.locator('#menuWrap').isVisible(), false); assert.equal(await p.locator('.item').count(), 0);
+  assert.equal(await p.locator('#cutoff').isVisible(), false);
   assert.equal(await p.locator('#lines li').count(), 0);                // Thursday's cart is not Friday's
-  assert.equal(await text(p, '#cutoff'), 'Order by 9:00 am, Friday 4 Dec');
   await p.click('#days .day:nth-child(1)');
   assert.equal(await text(p, '#total'), '₹120');
 
@@ -152,7 +153,7 @@ const SEED = [
 
   // 5. WhatsApp still opens when saving never finishes (after the 2.5 second wait) and when saving is refused
   ({ p, srv, wa, saved } = await open({ mode: 'hang' }));
-  await p.click('#everydayList [data-add]'); await fillOrder(p);
+  await p.click(MAYO + ' [data-add]'); await fillOrder(p);
   const t0 = Date.now(); await p.click('#sendBtn');
   await until(() => wa.length > 0);
   const waited = Date.now() - t0;
@@ -161,30 +162,35 @@ const SEED = [
   assert.equal(await p.locator('#done').isVisible(), true);
   await srv.close();
   ({ p, srv, wa, saved } = await open({ mode: 'reject' }));
-  await p.click('#everydayList [data-add]'); await fillOrder(p);
+  await p.click(MAYO + ' [data-add]'); await fillOrder(p);
   const t1 = Date.now(); await p.click('#sendBtn');
   await until(() => wa.length > 0);
   assert.ok(Date.now() - t1 < 2300, 'a refused save must not delay WhatsApp');
   await srv.close();
 
-  // 6. after the cut-off: opens on tomorrow, today is closed and cannot be ordered
+  // 6. after the cut-off: opens on the next day that has a menu, today is closed and cannot be ordered
+  const SATMENU = ['siteDays/2026-12-05', { published: true, cutoff: '10:30', updatedAt: 1, items: [{ id: 'e1', name: 'Chicken Mayo Sandwich', price: 65, soldOut: false }] }];
+  ({ p, srv, wa, saved } = await open({ time: new Date(2026, 11, 3, 10, 0), seed: SEED.concat([SATMENU]) }));
+  assert.equal(await p.locator('#days .day:nth-child(3)').getAttribute('aria-pressed'), 'true');     // Friday has nothing, Saturday does
+  assert.equal(await text(p, '#menuTitle'), 'Menu for Sat 5 Dec');
+  assert.equal(await text(p, '#cutoff'), 'Order by 10:30 am, Saturday 5 Dec');
+  await srv.close();
   ({ p, srv, wa, saved } = await open({ time: new Date(2026, 11, 3, 10, 0) }));
-  assert.equal(await p.locator('#days .day:nth-child(2)').getAttribute('aria-pressed'), 'true');
-  assert.equal(await text(p, '#cutoff'), 'Order by 9:00 am, Friday 4 Dec');
+  assert.equal(await p.locator('#days .day:nth-child(2)').getAttribute('aria-pressed'), 'true');     // nothing else posted: tomorrow
   await p.click('#days .day:nth-child(1)');
   assert.match(await text(p, '#cutoff'), /closed/);
   assert.equal(await p.locator('#cutoff.closed').count(), 1);
-  assert.equal(await p.locator('#everydayList .add').first().isDisabled(), true);
-  assert.equal(await p.locator('#everydayList [data-add]').count(), 0);
+  assert.equal(await p.locator(MAYO + ' .add').isDisabled(), true);
+  assert.equal(await p.locator('#itemList [data-add]').count(), 0);
   await fillOrder(p); await p.click('#sendBtn');
   assert.match(await text(p, '#formErr'), /closed/);
   assert.equal(saved.length, 0); assert.equal(wa.length, 0);
   await srv.close();
 
   // 7. text from the database is shown as text, never as HTML
-  ({ p, srv } = await open({ seed: [['siteDays/' + THU, { published: true, items: [{ id: 'x', name: '<img src=x onerror="window.__pwned=1"> Spicy', price: 10, kind: 'everyday' }] }]] }));
-  assert.equal(await p.locator('#everydayList img').count(), 0);
-  assert.match(await text(p, '#everydayList .nm'), /<img src=x/);
+  ({ p, srv } = await open({ seed: [['siteDays/' + THU, { published: true, items: [{ id: 'x', name: '<img src=x onerror="window.__pwned=1"> Spicy', price: 10 }] }]] }));
+  assert.equal(await p.locator('#itemList img').count(), 0);
+  assert.match(await text(p, '#itemList .nm'), /<img src=x/);
   assert.equal(await p.evaluate(() => window.__pwned), undefined);
   await srv.close();
 
@@ -202,7 +208,7 @@ const SEED = [
   const parts = rgb => rgb.match(/\d+/g).slice(0, 3).map(Number);
   const lum2 = rgb => { const [r, g, bl] = parts(rgb).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
   const ratio2 = (x, y) => (Math.max(lum2(x), lum2(y)) + 0.05) / (Math.min(lum2(x), lum2(y)) + 0.05);
-  for (const [sel, bgSel] of [['.item .nm', '.item'], ['.item .pr', '.item'], ['.cutoff', '.cutoff'], ['#specialsTitle', '.shell'], ['.order-col h2', '.order-col'], ['.order-col .fine', '.order-col'], ['footer', 'footer'], ['.empty-lines', '.order-col'], ['.hint', '.order-col']]) {
+  for (const [sel, bgSel] of [['.item .nm', '.item'], ['.item .pr', '.item'], ['.cutoff', '.cutoff'], ['#menuTitle', '.shell'], ['.order-col h2', '.order-col'], ['.order-col .fine', '.order-col'], ['footer', 'footer'], ['.empty-lines', '.order-col'], ['.hint', '.order-col']]) {
     const fg = await sty(sel, 'color'), bg = await sty(bgSel, 'background-color');
     assert.ok(ratio2(fg, bg) >= 4.5, sel + ' is readable: ' + fg + ' on ' + bg + ' = ' + ratio2(fg, bg).toFixed(1));
   }
@@ -216,13 +222,13 @@ const SEED = [
   ({ p, srv } = await open({ width: 360 }));
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'no horizontal scroll');
   { const shp = await p.locator('.shell').boundingBox(); assert.ok(shp.x >= 8 && shp.x + shp.width <= 352, 'a stripe margin on each side of the panel on a phone: ' + JSON.stringify(shp)); }
-  const addBox = await p.locator('#everydayList [data-add]').boundingBox();
+  const addBox = await p.locator(MAYO + ' [data-add]').boundingBox();
   assert.ok(addBox.height >= 44 && addBox.width >= 44, 'add button is at least 44px: ' + JSON.stringify(addBox));
   assert.equal(await p.locator('#cartBar').isVisible(), false);
-  await p.click('#everydayList [data-add]');
+  await p.click(MAYO + ' [data-add]');
   assert.equal(await p.locator('#cartBar').isVisible(), true);
   assert.match(await text(p, '#cartBar'), /1 item\s*·\s*₹60/);
-  const stepBox = await p.locator('#everydayList [data-inc]').boundingBox();
+  const stepBox = await p.locator(MAYO + ' [data-inc]').boundingBox();
   assert.ok(stepBox.height >= 44 && stepBox.width >= 44, 'stepper buttons are at least 44px');
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/customer-phone.png' });
   await srv.close();
@@ -237,35 +243,32 @@ const SEED = [
 
   // 10. no Firebase settings or no connection to the menu: a clear message, the phone numbers, nothing broken
   ({ p, srv } = await open({ config: 'window.FIREBASE_CONFIG = null;' }));
-  assert.equal(await p.locator('#problem').isVisible(), true);
+  assert.match(await text(p, '#problem'), /couldn't load the menu/);          // not "not posted yet"
   assert.equal(await text(p, '#phone1'), '98199 02286'); assert.equal(await text(p, '#phone2'), '99201 02286');
   assert.equal(await p.getAttribute('#phone1', 'href'), 'tel:+919819902286');
   await srv.close();
 
-  // 11. best sellers: a gold tag beside the item's name, on posted days and on the every-day fallback
+  // 11. best sellers: a gold tag beside the item's name, on posted days
   const BEST = ['siteDays/best-sellers', { published: true, kind: 'bestSellers', names: ['Chicken Mayo Sandwich', 'chicken croquette'], windowDays: 60, updatedAt: 1 }];
   ({ p, srv } = await open({ seed: SEED.concat([BEST]) }));
   assert.equal(await p.locator('.best').count(), 2);
   assert.equal(await p.locator('.ribbon').count(), 0);                                                  // no corner ribbon on the tile
-  assert.equal(await p.locator('#specialList .item', { hasText: 'Chicken Croquette' }).locator('.best').textContent(), 'Best seller');
-  assert.equal(await p.locator('#everydayList .item', { hasText: 'Chicken Mayo Sandwich' }).locator('.best').count(), 1);
-  assert.equal(await p.locator('#specialList .item', { hasText: 'Custard Caramel' }).locator('.best').count(), 0);
-  assert.match(await text(p, '#everydayList .item'), /Chicken Mayo Sandwich\s*Best seller/);            // beside the name
+  assert.equal(await p.locator('#itemList .item', { hasText: 'Chicken Croquette' }).locator('.best').textContent(), 'Best seller');
+  assert.equal(await p.locator('#itemList .item', { hasText: 'Chicken Mayo Sandwich' }).locator('.best').count(), 1);
+  assert.equal(await p.locator('#itemList .item', { hasText: 'Custard Caramel' }).locator('.best').count(), 0);
+  assert.match(await text(p, MAYO), /Chicken Mayo Sandwich\s*Best seller/);            // beside the name
   // gold, with dark text that is easy to read on it
   const colours = await p.locator('.best').first().evaluate(el => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; });
   assert.equal(colours[0], 'rgb(242, 193, 78)');
   const lum = rgb => { const [r, g, bl] = rgb.match(/\d+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
   const ratio = (a, c) => (Math.max(lum(a), lum(c)) + 0.05) / (Math.min(lum(a), lum(c)) + 0.05);
   assert.ok(ratio(colours[0], colours[1]) >= 7, 'gold tag text contrast ' + ratio(colours[0], colours[1]).toFixed(1));
-  await p.click('#everydayList [data-add]');                                                           // ordering still works
+  await p.click(MAYO + ' [data-add]');                                                           // ordering still works
   assert.equal(await text(p, '#total'), '₹60');
-  await p.click('#days .day:nth-child(2)');                                                            // Friday is not posted: the fallback items carry the tag too
-  assert.equal(await p.locator('#everydayList .item', { hasText: 'Chicken Mayo Sandwich' }).locator('.best').count(), 1);
-  assert.equal(await p.locator('#everydayList .item', { hasText: 'Chicken Junglee Sandwich' }).locator('.best').count(), 0);
   await srv.close();
   ({ p, srv } = await open({ width: 360, seed: SEED.concat([BEST]) }));
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'the tag does not widen the page');
-  const addB = await p.locator('#everydayList [data-add]').boundingBox();
+  const addB = await p.locator(MAYO + ' [data-add]').boundingBox();
   assert.ok(addB.height >= 44 && addB.width >= 44);
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/customer-best.png' });
   await srv.close();
@@ -273,26 +276,26 @@ const SEED = [
   for (const seed of [SEED, SEED.concat([['siteDays/best-sellers', { published: false, names: ['Chicken Mayo Sandwich'] }]])]) {
     ({ p, srv } = await open({ seed }));
     assert.equal(await p.locator('.best').count(), 0);
-    assert.equal(await p.locator('#everydayList .item').count(), 1);
+    assert.equal(await p.locator('#itemList .item').count(), 3);
     await srv.close();
   }
   ({ p, srv } = await open({ seed: SEED.concat([BEST]), denyPath: 'siteDays/best-sellers' }));
   assert.equal(await p.locator('.best').count(), 0);
-  assert.equal(await p.locator('#everydayList .item').count(), 1);
+  assert.equal(await p.locator('#itemList .item').count(), 3);
   await srv.close();
 
   // 15. nothing about the customer is kept on the phone any more; details saved by an earlier version are cleared
   ({ p, srv, wa } = await open());
   await p.evaluate(() => localStorage.setItem('amy-customer', JSON.stringify({ name: 'Old', phone: '9876543210' })));
-  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
+  await p.reload(); await p.waitForSelector('#menuWrap:not([hidden])');
   assert.equal(await p.evaluate(() => localStorage.getItem('amy-customer')), null);
-  await p.click('#specialList .item:nth-child(1) [data-add]');
+  await p.click('#itemList .item:nth-child(1) [data-add]');
   await fillOrder(p, 'less spicy'); await p.click('#sendBtn'); await until(() => wa.length === 1);
   assert.equal(await p.evaluate(() => localStorage.getItem('amy-customer')), null);
   assert.equal(await p.evaluate(() => Object.keys(localStorage).length), 0);                       // nothing at all is stored
   await srv.close();
 
-  // 16. the owner page link shows only on a phone where the owner is signed in; there is no sign-in on this page
+  // 16. the way to biteFlow shows only on a phone where the owner is signed in; there is no sign-in on this page
   ({ p, srv } = await open());
   assert.equal(await p.locator('#ownerLink').isVisible(), false);
   assert.equal(await p.locator('input[type=password], #loginForm').count(), 0);
@@ -300,9 +303,10 @@ const SEED = [
   ({ p, srv } = await open({ seed: SEED }));
   await p.evaluate(() => { window.__authUser = { email: 'owner@example.com' }; });
   await p.addInitScript(() => { window.__authUser = { email: 'owner@example.com' }; });
-  await p.reload(); await p.waitForSelector('#everydayWrap:not([hidden])');
+  await p.reload(); await p.waitForSelector('#menuWrap:not([hidden])');
   await p.waitForSelector('#ownerLink', { state: 'visible' });
-  assert.equal(await p.getAttribute('#ownerLink', 'href'), 'owner.html');
+  assert.equal(await p.getAttribute('#ownerLink', 'href'), '../index.html');
+  assert.equal(await text(p, '#ownerLink'), 'biteFlow');
   assert.equal(await p.locator('input[type=password], #loginForm').count(), 0);
   const ob = await p.locator('#ownerLink').boundingBox(); assert.ok(ob.height >= 40 && ob.x >= 0 && ob.x + ob.width <= 390);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));

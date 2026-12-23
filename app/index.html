@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
 <link rel="stylesheet" href="order/pickers.css?v=3">
 </head>
 <body>
@@ -48,6 +48,7 @@
   <button type="button" id="wkJump" class="wk-arrow wk-jump"></button>
   <span id="wkChip" class="chip"></span>
   <span class="wk-sp"></span>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Orders or menu" hidden><button type="button" role="tab" id="tabOrders" aria-selected="true">Orders</button><button type="button" role="tab" id="tabMenu" aria-selected="false">Menu</button></div>
   <button id="prodBtn"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg> <span class="lbl-long">Menu for this weekend</span><span class="lbl-short">Menu</span></button>
   <div id="wkPop" class="pop" role="listbox" hidden></div>
 </section>
@@ -62,6 +63,29 @@
   <details class="ds-items" id="sumDetails"><summary>By item</summary><ul id="sumItems"></ul></details>
 </section>
 <div class="menubar" id="menuBar"><span class="lbl2" id="menuLbl">This weekend's menu</span><span id="menuChips" class="mchips"></span></div>
+<section class="menuview" id="menuView" aria-label="Menu" hidden>
+  <div class="mv-list">
+    <div class="mv-head"><h2>Products</h2><a id="siteLink" class="mv-link" href="order/" target="_blank" rel="noopener">View customer page</a></div>
+    <p class="mv-fine">Tick what is on the menu for <b id="menuDay"></b>.</p>
+    <ul id="menuList"></ul>
+    <p class="mv-fine" id="menuNone" hidden>No products yet. Add your first one below.</p>
+    <form id="addForm" class="mv-add" novalidate><label>New product <input id="aName" maxlength="80" autocomplete="off" aria-describedby="addErr"></label><label>Price (&#8377;) <input id="aPrice" type="text" inputmode="decimal" autocomplete="off" aria-describedby="addErr"></label><button type="submit">Add</button></form>
+    <p class="field-err" id="addErr" role="alert"></p>
+    <details id="goneBox" class="mv-gone" hidden><summary>Removed products</summary><ul id="goneList"></ul></details>
+  </div>
+  <aside class="mv-side">
+    <h2>On the website</h2>
+    <p class="mv-fine" id="menuCount"></p>
+    <div class="mv-field"><span class="lbl">Orders close at</span><button type="button" id="cutoff"></button></div>
+    <button class="primary wide" id="publish" type="button">Publish</button>
+    <button class="wide" id="unpublish" type="button" hidden>Unpublish</button>
+    <p class="mv-msg" id="menuMsg" role="status" hidden></p>
+    <h2>Copy a menu</h2>
+    <div class="mv-field"><span class="lbl">From</span><button type="button" id="copyDate"></button></div>
+    <button class="wide" id="copyBtn" type="button">Copy that day's menu</button>
+    <p class="mv-fine">Nothing changes on the website until you press Publish.</p>
+  </aside>
+</section>
 <main>
   <section class="col" data-status="new"><h2>New <span class="count"></span></h2><div class="list"></div></section>
   <section class="col" data-status="ready"><h2>Ready <span class="count"></span></h2><div class="list"></div></section>
@@ -120,12 +144,14 @@
   </section>
   <div class="actions"><span class="spacer"></span><button type="button" id="pClose">Done</button></div>
 </dialog>
-<script src="firebase-config.js?v=28"></script>
-<script src="vendor/firebase.js?v=28"></script>
-<script src="validate.js?v=1"></script>
-<script src="order/pickers.js"></script>
-<script src="store.js?v=28"></script>
-<script src="auth.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="firebase-config.js?v=46"></script>
+<script src="vendor/firebase.js?v=46"></script>
+<script src="validate.js?v=46"></script>
+<script src="order/pickers.js?v=46"></script>
+<script src="store.js?v=46"></script>
+<script src="order/order-core.js?v=46"></script>
+<script src="menu.js?v=46"></script>
+<script src="auth.js?v=46"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

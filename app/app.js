@@ -16,11 +16,12 @@ let state = { ...EMPTY };
 let store = null, unsubscribe = null;
 function setStore(next) {
   if (unsubscribe) unsubscribe();
-  store = next; unsubscribe = null;
+  store = next; unsubscribe = null; MenuView.setStore(next);
   if (!next) { state = { ...EMPTY }; render(); return; }
   unsubscribe = next.subscribe(snap => {
     state = snap;
     Auth.setSyncStatus(snap.status, next.kind);
+    MenuView.update(snap);
     render();
     const pl = document.getElementById('plist');
     if (pdlg.open && !(pl && pl.contains(document.activeElement))) renderProducts();
@@ -181,7 +182,6 @@ function renderProducts() {
     <button class="icon-btn" data-forget="${esc(h.id)}" title="Remove from previous menu" aria-label="Remove ${esc(h.name)} from previous menu">${ic('x')}</button></li>`).join('');
 }
 $('#prodBtn').onclick = () => {
-  if (isCloud()) { window.location.href = 'order/owner.html'; return; }      // signed in: the daily menu is the owner page itself
   renderProducts(); pdlg.showModal(); $('#pName').focus();
 };
 $('#pClose').onclick = () => pdlg.close();
@@ -278,19 +278,38 @@ function relDay(d) {
   if (d === Store.addDays(c, -1)) return 'Yesterday';
   return d > c ? 'Upcoming' : 'Past';
 }
-const dayChip = d => (d === state.currentDay ? 'Open for orders' : d > state.currentDay ? 'Planning ahead' : 'Closed');
-const dayKind = d => (d === state.currentDay ? 'now' : d > state.currentDay ? 'ahead' : 'past');
+// signed in, the chip says how the day's menu stands on the website; on this device alone there is no website
+const MENU_CHIP = { live: 'Menu is live', changed: 'Changes not published', draft: 'No menu posted' };
+const dayChip = d => (d < state.currentDay ? 'Closed' : isCloud() ? MENU_CHIP[MenuView.statusOf(d)] : d === state.currentDay ? 'Open for orders' : 'Planning ahead');
+const dayKind = d => (d < state.currentDay ? 'past' : isCloud() ? MenuView.statusOf(d) : d === state.currentDay ? 'now' : 'ahead');
+function renderChip() { $('#wkChip').textContent = dayChip(state.day); $('#wkChip').dataset.kind = dayKind(state.day); }
+MenuView.onDraft(() => { if (state.day) renderChip(); });
+// ---- Orders | Menu: two tabs over the same day ----
+let view = location.hash === '#menu' ? 'menu' : 'orders';
+function renderView() {
+  const cloud = isCloud(), menu = cloud && view === 'menu';
+  $('#tabs').hidden = !cloud; $('#prodBtn').hidden = cloud;
+  $('#menuView').hidden = !menu; $('#daySum').hidden = menu; $('main').hidden = menu;
+  $('#menuBar').hidden = cloud;                                    // the old weekend menu strip belongs to the device-only mode
+  [['#tabOrders', !menu], ['#tabMenu', menu]].forEach(([s, on]) => { $(s).setAttribute('aria-selected', String(on)); $(s).tabIndex = on ? 0 : -1; });
+}
+function showView(next) {
+  if (next === view) return;
+  view = next; renderView();
+  try { history.replaceState(null, '', view === 'menu' ? '#menu' : location.pathname + location.search); } catch (e) { /* the address is only a convenience */ }
+  if (view === 'menu') MenuView.opened();
+}
+$('#tabOrders').onclick = () => showView('orders');
+$('#tabMenu').onclick = () => showView('menu');
+$('#tabs').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { showView(view === 'menu' ? 'orders' : 'menu'); $(view === 'menu' ? '#tabMenu' : '#tabOrders').focus(); } };
+window.addEventListener('hashchange', () => showView(location.hash === '#menu' ? 'menu' : 'orders'));
 function renderWeek() {
-  const cloud = isCloud();
-  $('#menuBar').hidden = cloud;
-  $('#prodBtn .lbl-long').textContent = cloud ? 'Daily menu' : 'Menu for this weekend';
-  $('#prodBtn .lbl-short').textContent = cloud ? 'Daily menu' : 'Menu';
+  renderView();
   if (!state.day) return;
-  const d = state.day, sum = state.days.find(x => x.key === d) || { orders: 0, total: 0 };
+  const d = state.day;
   $('#wkSmall').textContent = relDay(d);
   $('#wkDate').textContent = Store.dayLabel(d);
-  $('#wkChip').textContent = dayChip(d);
-  $('#wkChip').dataset.kind = dayKind(d);
+  renderChip();
   renderSummary();
   jumpPicker.setValue(d);
   $('#menuLbl').textContent = (state.week === state.currentWeek ? "This weekend's" : Store.weekLabel(state.week)) + ' menu';
@@ -318,12 +337,14 @@ function renderSummary() {                                      // the day's sal
 function renderWeekPop() {
   const tomorrow = Store.addDays(state.currentDay, 1);
   const rows = state.days.slice();
-  if (!rows.some(x => x.key === tomorrow)) rows.unshift({ key: tomorrow, orders: 0, total: 0 });
+  // tomorrow is always there, and so is every day from today on that has a menu posted
+  const posted = Object.entries(state.siteDays || {}).filter(([k, v]) => Store.isDayKey(k) && k >= state.currentDay && v.published === true).map(([k]) => k);
+  [tomorrow, ...posted].forEach(k => { if (!rows.some(x => x.key === k)) rows.push({ key: k, orders: 0, total: 0 }); });
   rows.sort((a, b) => (a.key < b.key ? 1 : -1));
   $('#wkPop').innerHTML = rows.map(x => `<button class="row2${x.key === state.day ? ' cur' : ''}" role="option" aria-selected="${x.key === state.day}" data-day="${x.key}">
     <span><b>${['Today', 'Tomorrow', 'Yesterday'].includes(relDay(x.key)) ? relDay(x.key) + ' · ' : ''}${Store.dayLabel(x.key)}</b><small>${dayChip(x.key)}</small></span>
     <span class="r">${x.orders} ${x.orders === 1 ? 'order' : 'orders'}<br>${money(x.total)}</span></button>`).join('')
-    + '<p class="foot">Tap a day to see its orders, or use the calendar button for any other date. Export to Excel exports the day you are viewing.</p>';
+    + '<p class="foot">Tap a day to open it, or use the calendar button for any other date. Export to Excel exports the day you are viewing.</p>';
 }
 function toggleWeekPop(open) {
   const pop = $('#wkPop');
@@ -368,7 +389,7 @@ function openDlg(o) {
   $('#lines').innerHTML = '';
   (o ? o.items : [{ name: '', qty: 1 }]).forEach(addLine);
   const noItems = cloud ? !(state.siteItems || []).some(i => i.active !== false) : state.products.length === 0;
-  $('#noProd').textContent = cloud ? 'No items yet. Close this and tap Daily menu to add items.' : 'This weekend has no menu yet. Close this and tap Menu for this weekend to add items.';
+  $('#noProd').textContent = cloud ? 'No products yet. Close this and open Menu to add some.' : 'This weekend has no menu yet. Close this and tap Menu for this weekend to add items.';
   $('#noProd').hidden = !noItems || !!(o && o.items.length);
   $('#fNotes').value = o ? o.notes : '';
   $('#delBtn').style.display = o ? '' : 'none';
@@ -384,6 +405,7 @@ form.addEventListener('submit', e => {
   else {
     store.addOrder({ ...data, forDate: dlgDay });
     if (dlgDay !== state.day) store.setDay(dlgDay);                 // show the day the order went into
+    showView('orders');
   }
 });
 $('#cancelBtn').onclick = () => dlg.close();

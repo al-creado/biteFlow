@@ -232,14 +232,14 @@ test('import into a cloud that already has orders renumbers the imported ones fr
 
 test('import adds the device\'s products to the shared item list, merged by name without caring about capitals', async () => {
   const server = createFakeServer();
-  server.data.set('siteItems/sx', { name: 'SANDWICH', price: 0, everyday: true, active: true, sort: 10 });
+  server.data.set('siteItems/sx', { name: 'SANDWICH', price: 0, active: true, sort: 10 });
   const A = cloud(server); await tick(10);
   const r = await A.store.importLegacy(legacyData()); await tick(10);
   assert.equal(r.products, 1);                                                          // Croquette is new, sandwich was already there
   assert.deepEqual(A.snap().products.map(p => [p.name, p.price]), [['SANDWICH', 75], ['Croquette', 100]]);   // the empty price was filled in
   assert.equal(A.snap().products.length, 2);
   const added = server.get('siteItems/bf-croquette');
-  assert.deepEqual([added.name, added.price, added.everyday, added.active], ['Croquette', 100, false, true]);
+  assert.deepEqual([added.name, added.price, added.active, 'everyday' in added], ['Croquette', 100, true, false]);
 });
 
 
@@ -563,16 +563,16 @@ test('a website order that arrives while biteFlow is open is numbered too, and t
 
 // ---------- the shared menu (siteItems + siteDays, the same data the website uses) ----------
 const SITE_ITEMS = [
-  { id: 'e2', name: 'Chicken Mayo Sandwich', price: 60, everyday: true, active: true, sort: 20 },
-  { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 },
-  { id: 's1', name: 'Chicken Croquette', price: 20, everyday: false, active: true, sort: 110 },
-  { id: 's2', name: 'Custard Caramel', price: 50, everyday: false, active: true, sort: 130 },
-  { id: 'old', name: 'Retired Roll', price: 40, everyday: true, active: false, sort: 5 }
+  { id: 'e2', name: 'Chicken Mayo Sandwich', price: 60, active: true, sort: 20 },
+  { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, active: true, sort: 10 },
+  { id: 's1', name: 'Chicken Croquette', price: 20, active: true, sort: 110 },
+  { id: 's2', name: 'Custard Caramel', price: 50, active: true, sort: 130 },
+  { id: 'old', name: 'Retired Roll', price: 40, active: false, sort: 5 }
 ];
 const DAY = '2026-12-03';
 const DAYS = { [DAY]: { published: true, cutoff: '09:00', items: [
-  { id: 's1', name: 'Chicken Croquette', price: 25, kind: 'special', soldOut: false },
-  { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, kind: 'everyday', soldOut: true }] } };
+  { id: 's1', name: 'Chicken Croquette', price: 25, soldOut: false },
+  { id: 'e1', name: 'Chicken Junglee Sandwich', price: 60, soldOut: true }] } };
 
 test('a day that is not posted offers every active item, so nothing blocks an order', () => {
   const m = Store.menuFor(SITE_ITEMS, DAYS, '2026-12-04');
@@ -601,7 +601,7 @@ test('every item has its own colour, stable when items are hidden or added later
   const colours = Object.fromEntries(m1.options.map(o => [o.name, o.c]));
   assert.ok(Object.values(colours).every(Number.isInteger));
   assert.equal(new Set(Object.values(colours)).size, 4);
-  const more = SITE_ITEMS.concat([{ id: 'x', name: 'Newest', price: 5, everyday: false, active: true, sort: 999 }]);
+  const more = SITE_ITEMS.concat([{ id: 'x', name: 'Newest', price: 5, active: true, sort: 999 }]);
   const m2 = Store.menuFor(more, {}, DAY);
   for (const o of m2.options.filter(x => x.name !== 'Newest')) assert.equal(o.c, colours[o.name], o.name + ' keeps its colour');
   const hidden = SITE_ITEMS.map(i => (i.id === 'e1' ? { ...i, active: false } : i));
@@ -642,7 +642,7 @@ test('day helpers', () => {
 
 test('products from biteFlow\'s own menus and previous menu are added to the shared items once', async () => {
   const server = createFakeServer();
-  server.data.set('siteItems/e1', { name: 'Chicken Junglee Sandwich', price: 60, everyday: true, active: true, sort: 10 });
+  server.data.set('siteItems/e1', { name: 'Chicken Junglee Sandwich', price: 60, active: true, sort: 10 });
   server.data.set('products/p1', { name: 'chicken junglee sandwich', price: 61, c: 0, week: WEEK });         // already a shared item (same name, any capitals)
   server.data.set('products/p2', { name: 'Brownie Box', price: 250, c: 1, week: WEEK });
   server.data.set('products/p3', { name: 'Brownie Box', price: 260, c: 1, week: PREV });                    // the same product on another weekend
@@ -651,9 +651,9 @@ test('products from biteFlow\'s own menus and previous menu are added to the sha
   const items = [...server.data].filter(([k]) => k.startsWith('siteItems/')).map(([k, v]) => [k.slice(10), v]);
   assert.equal(items.length, 3);
   const brownie = items.find(([, v]) => v.name === 'Brownie Box')[1];
-  assert.deepEqual([brownie.price, brownie.everyday, brownie.active], [250, false, true]);
+  assert.deepEqual([brownie.price, brownie.active, 'everyday' in brownie], [250, true, false]);
   const roll = items.find(([, v]) => v.name === 'Retired Roll')[1];
-  assert.deepEqual([roll.price, roll.everyday, roll.active], [40, false, true]);
+  assert.deepEqual([roll.price, roll.active, 'everyday' in roll], [40, true, false]);
   assert.ok(brownie.sort > 10 && roll.sort > 10 && brownie.sort !== roll.sort);                             // listed after the existing items
   assert.ok(server.get('meta/shared-menu-v1'));
   const writes = server.log.filter(op => op.path.startsWith('siteItems/')).length;
@@ -726,4 +726,20 @@ test('the snapshot carries the item totals of every day, not just the day on scr
 test('csvText quotes text, leaves chosen number columns bare, starts with the Excel byte-order mark', () => {
   const csv = Store.csvText([['Day', 'Orders'], ['a "b"', 3]], [1]);
   assert.equal(csv, '﻿"Day","Orders"\r\n"a ""b""",3');
+});
+
+// ---------- the Menu tab writes through the store ----------
+test('cloud store saves menus and products, and hands over every order for the best sellers', async () => {
+  const server = createFakeServer(); const A = cloud(server), B = cloud(server); await tick();
+  await A.store.saveItem('p1', { name: 'Brownie', price: 70, active: true, sort: 10 });
+  await A.store.patchItem('p1', { price: 80 });
+  await A.store.saveMenuDay(TOMORROW, { published: true, cutoff: '09:00', updatedAt: 1, items: [{ id: 'p1', name: 'Brownie', price: 80, soldOut: false }] });
+  await tick();
+  assert.equal(B.snap().products[0].price, 80);                                   // the other device sees both at once
+  assert.equal(B.snap().siteDays[TOMORROW].published, true);
+  await A.store.patchMenuDay(TOMORROW, { published: false }); await tick();
+  assert.deepEqual([B.snap().siteDays[TOMORROW].published, B.snap().siteDays[TOMORROW].items.length], [false, 1]);
+  await A.store.addOrder({ name: 'A', items: [item()], notes: '' });
+  await A.store.addOrder({ name: 'B', items: [item()], notes: '', forDate: TOMORROW }); await tick(10);
+  assert.deepEqual(A.store.allOrders().map(o => o.name).sort(), ['A', 'B']);      // not just the day on screen
 });

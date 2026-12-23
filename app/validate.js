@@ -1,4 +1,4 @@
-/* Checks and clean-up for text boxes, shared by the customer page, the owner page and biteFlow.
+/* Checks and clean-up for text boxes, shared by the customer page and biteFlow.
    The `clean...` functions run while typing (they quietly drop what cannot be valid); the `...Error` functions
    give the message shown under a box. UMD: module.exports in node (tests), window.Validate in the browser. */
 (function (root, factory) {
